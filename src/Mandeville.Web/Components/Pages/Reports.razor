@@ -98,11 +98,13 @@ else if (__report is not null)
             <div class="rp-head"><span class="rp-ico"><Icon Name="heart" Size="19" Stroke="1.8" /></span><h2>Members and pastoral care</h2><span class="n">@r.TotalMembers members</span></div>
             <div class="rp-row"><span>Active / Inactive</span><b>@r.ActiveMembers / @r.InactiveMembers</b></div>
             <div class="rp-row"><span>Present at this service</span><b>@r.MembersPresent (@r.PresentPercent%)</b></div>
-            <div class="rp-row"><span>Visiting members</span><b>@r.VisitingMembers</b></div>
+            <div class="rp-row"><span>Other Branch Members</span><b>@r.VisitingMembers</b></div>
             @foreach (var b in r.VisitingByBranch)
             {
                 <div class="rp-row"><span>&nbsp;&nbsp;From @b.Key</span><b>@b.Value</b></div>
             }
+            <div class="rp-row"><span>Members&rsquo; children</span><b>@r.MemberChildren</b></div>
+            <div class="rp-row"><span>Visiting children</span><b>@r.VisitingChildren</b></div>
             <div class="rp-row"><span>Total in the service</span><b>@r.TotalInService</b></div>
             <div class="rp-row"><span>Persons connected to a carer</span><b>@r.Connected of @r.Careable</b></div>
             <div class="rp-row"><span>Core members caring</span><b>@r.CoreMembers</b></div>
@@ -216,16 +218,16 @@ else
                 else
                 {
                     <table class="pr-tbl">
-                        <thead><tr><th>@(p.RowsAreMonths ? "Month (totals)" : "Service")</th><th>Members</th><th>Visitors</th><th class="hm">Visiting</th><th>Total</th><th class="hm">Altar</th></tr></thead>
+                        <thead><tr><th>@(p.RowsAreMonths ? "Month (totals)" : "Service")</th><th>Members</th><th>Visitors</th><th class="hm">Other Branch</th><th class="hm">Children</th><th>Total</th><th class="hm">Altar</th></tr></thead>
                         <tbody>
                             @foreach (var row in p.Rows)
                             {
-                                <tr><td>@row.Label<br /><small>@row.Sub</small></td><td>@row.Members</td><td>@row.Visitors</td><td class="hm">@row.Visiting</td><td>@row.Total</td><td class="hm">@row.Altar</td></tr>
+                                <tr><td>@row.Label<br /><small>@row.Sub</small></td><td>@row.Members</td><td>@row.Visitors</td><td class="hm">@row.Visiting</td><td class="hm">@row.Children</td><td>@row.Total</td><td class="hm">@row.Altar</td></tr>
                             }
                         </tbody>
                         <tfoot>
-                            <tr><td>Total</td><td>@p.MemberCheckIns</td><td>@p.VisitorVisits</td><td class="hm">@p.VisitingCheckIns</td><td>@p.TotalAttendance</td><td class="hm">@p.AltarTotal</td></tr>
-                            <tr><td>Average per service</td><td>@p.AvgMembers</td><td>@p.AvgVisitors</td><td class="hm">@p.AvgVisiting</td><td>@p.AvgTotal</td><td class="hm"></td></tr>
+                            <tr><td>Total</td><td>@p.MemberCheckIns</td><td>@p.VisitorVisits</td><td class="hm">@p.VisitingCheckIns</td><td class="hm">@p.ChildCheckIns</td><td>@p.TotalAttendance</td><td class="hm">@p.AltarTotal</td></tr>
+                            <tr><td>Average per service</td><td>@p.AvgMembers</td><td>@p.AvgVisitors</td><td class="hm">@p.AvgVisiting</td><td class="hm">@p.AvgChildren</td><td>@p.AvgTotal</td><td class="hm"></td></tr>
                         </tfoot>
                     </table>
                 }
@@ -260,7 +262,9 @@ else
                 <div class="rp-row"><span>Care contacts made</span><b>@p.CareContacts</b></div>
                 <div class="rp-row"><span>Members contacted</span><b>@p.MembersContacted</b></div>
                 <div class="rp-row"><span>Flagged for the Minister</span><b>@p.FlagsRaised</b></div>
-                <div class="rp-row"><span>Visiting members (all branches)</span><b>@p.DifferentVisitingMembers</b></div>
+                <div class="rp-row"><span>Members&rsquo; children: different / attendances</span><b>@p.DifferentMemberChildren / @p.MemberChildCheckIns</b></div>
+                <div class="rp-row"><span>Visiting children: different / attendances</span><b>@p.DifferentVisitingChildren / @p.VisitingChildCheckIns</b></div>
+                <div class="rp-row"><span>Other Branch Members (all branches)</span><b>@p.DifferentVisitingMembers</b></div>
                 @foreach (var b in p.VisitingByBranch)
                 {
                     <div class="rp-row sub"><span>From @b.Key</span><b>@b.Value</b></div>

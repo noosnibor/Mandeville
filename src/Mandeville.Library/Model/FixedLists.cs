@@ -69,6 +69,9 @@ public static class FixedLists
 
     #endregion
 
+    /// <summary>The altar reason saved when the team lead does not know why the person came to the altar.</summary>
+    public const string AltarUnknown = "Don't know";
+
     public static bool IsMembershipReason(string? reason) => reason is "Membership" or "Member";
     public static string[] PaymentMethods { get; private set; } = ["Cash", "Bank transfer", "Online", "Cheque"];
     public static string[] EvangelismRoles { get; private set; } = ["Caller", "Prayer", "Team lead"];

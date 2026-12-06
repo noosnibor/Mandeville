@@ -1,0 +1,155 @@
+﻿@implements IDisposable
+@inject IChildAttendanceRepository ChildRepo
+@inject IMemberRepository MemberRepo
+@inject IServiceRepository ServiceRepo
+
+<ToastBar Toast="__toast" />
+
+@if (__loading)
+{
+    <div class="card cv-card"><p class="hint">Loading...</p></div>
+}
+else
+{
+    <div class="cv-lab" style="margin-top:.2rem">WAFIF Mandeville children</div>
+    <div class="cc-tiles">
+        <div><b>@__families.Sum(f => f.Kids.Count)</b><span>Children</span></div>
+        <div><b>@__families.Count</b><span>Parents</span></div>
+        <div><b>@__families.Sum(f => f.Kids.Count(k => k.Here))</b><span>@(__service is null ? "Here at last service" : "Here " + __service.fdtmServiceDate.ToString("d MMM"))</span></div>
+    </div>
+
+    <div class="field icon-field cv-search"><span class="if-wrap"><Icon Name="search" Size="18" Stroke="1.5" /><input type="search" placeholder="Search child or parent" aria-label="Search children" @bind="__search" @bind:event="oninput" /></span></div>
+    <div class="cv-chips">
+        <button type="button" class="@(__filter == "all" ? "on" : "")" @onclick='() => __filter = "all"'>Everyone &middot; @__families.Sum(f => f.Kids.Count)</button>
+        <button type="button" class="@(__filter == "here" ? "on" : "")" @onclick='() => __filter = "here"'>Here &middot; @__families.Sum(f => f.Kids.Count(k => k.Here))</button>
+        <button type="button" class="@(__filter == "absent" ? "on" : "")" @onclick='() => __filter = "absent"'>Absent &middot; @__families.Sum(f => f.Kids.Count(k => !k.Here))</button>
+    </div>
+
+    @if (__families.Count == 0)
+    {
+        <div class="card cv-card"><p class="empty">No members' children have been added yet. Add them on the Members page, Attendance, Members' Children.</p></div>
+    }
+    else if (Shown.Count == 0)
+    {
+        <div class="card cv-card"><p class="empty">No child or parent matches.</p></div>
+    }
+    else
+    {
+        @foreach (var f in Shown)
+        {
+            <div class="cv-grp cc-fam">
+                <div class="cv-gh">
+                    <span class="av" style="background:@AvatarStyle.Colour(f.ParentKey)">@AvatarStyle.Initials(f.First, f.Last)</span>
+                    <div><b>@f.Name</b><small>Member &middot; @(string.IsNullOrWhiteSpace(f.Phone) ? "No phone" : f.Phone)</small></div>
+                    <span class="cnt">@f.Kids.Count child@(f.Kids.Count == 1 ? "" : "ren")</span>
+                </div>
+                @foreach (var k in f.VisibleKids(__filter))
+                {
+                    <div class="cv-r cc-kid">
+                        <span class="av" style="background:@AvatarStyle.Colour(k.Child.flngKey)">@AvatarStyle.Initials(k.Child.fstrFirstname, k.Child.fstrLastname)</span>
+                        <div class="t">
+                            <b>@k.Child.FullName</b>
+                            <small>@AgeText(k.Child)@(string.IsNullOrWhiteSpace(k.Child.fstrGender) ? "" : " · " + k.Child.fstrGender)@(k.Child.fdtmLastVisit.HasValue ? " · last here " + k.Child.fdtmLastVisit.Value.ToString("d MMM") : " · not here yet")</small>
+                        </div>
+                        <span class="cc-pill @(k.Here ? "" : "no")">@(k.Here ? "Here" : "Absent")</span>
+                    </div>
+                }
+            </div>
+        }
+    }
+}
+
+@code {
+    #region Private Fields
+
+    private readonly CancellationTokenSource __cts = new();
+    private ToastMessageModel? __toast;
+    private bool __loading = true;
+    private string __search = string.Empty, __filter = "all";
+    private List<Family> __families = [];
+    private ServiceModel? __service;
+
+    /// <summary>One child and whether they were present at the latest service.</summary>
+    private sealed record Kid(ChildModel Child, bool Here);
+
+    /// <summary>One member (the parent) with their children.</summary>
+    private sealed class Family
+    {
+        public Guid ParentKey { get; init; }
+        public string Name { get; init; } = string.Empty;
+        public string First { get; init; } = string.Empty;
+        public string Last { get; init; } = string.Empty;
+        public string? Phone { get; init; }
+        public List<Kid> Kids { get; init; } = [];
+        public List<Kid> VisibleKids(string filter) => Kids.Where(k => filter == "all" || (filter == "here") == k.Here).ToList();
+    }
+
+    #endregion
+
+    #region Lifecycle
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { await LoadAsync(); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { __toast = new() { ToastType = ToastTypeModel.Danger, Message = "Could not load the children: " + ex.Message }; }
+        finally { __loading = false; }
+    }
+
+    public void Dispose() { __cts.Cancel(); __cts.Dispose(); }
+
+    #endregion
+
+    #region Loading
+
+    /// <summary>Loads the members' children only (visiting children from other campuses or guests are never read) and groups them by parent.</summary>
+    private async Task LoadAsync()
+    {
+        var children = await ChildRepo.SelectChild(membersChildren: true, __cts.Token);
+        var members = (await MemberRepo.SelectMember(cancellationToken: __cts.Token)).ToDictionary(m => m.flngKey);
+
+        // The latest service that has happened: who was here
+        __service = (await ServiceRepo.SelectService(cancellationToken: __cts.Token)).Where(s => s.fdtmServiceDate.Date <= AppClock.Today).OrderByDescending(s => s.fdtmServiceDate).FirstOrDefault();
+        var here = __service is null ? [] : (await ChildRepo.SelectChildAttendance(serviceKey: __service.flngKey, cancellationToken: __cts.Token)).Select(a => a.flngChildKey).ToHashSet();
+
+        __families = children.Where(c => c.flngParentMemberKey is not null)
+            .GroupBy(c => c.flngParentMemberKey!.Value)
+            .Select(g =>
+            {
+                members.TryGetValue(g.Key, out var parent);
+                var name = parent?.FullName ?? g.First().fstrParentName ?? "Parent";
+                return new Family
+                {
+                    ParentKey = g.Key, Name = name,
+                    First = parent?.fstrFirstname ?? name.Split(' ')[0], Last = parent?.fstrLastname ?? (name.Contains(' ') ? name.Split(' ')[^1] : ""),
+                    Phone = parent?.fstrPhoneNumber,
+                    Kids = g.OrderBy(c => c.fdtmDateOfBirth is null).ThenBy(c => c.fdtmDateOfBirth).Select(c => new Kid(c, here.Contains(c.flngKey))).ToList()
+                };
+            })
+            .OrderBy(f => f.Name).ToList();
+    }
+
+    #endregion
+
+    #region Display
+
+    /// <summary>The families that have at least one child matching the search and the Here / Absent chip.</summary>
+    private List<Family> Shown
+    {
+        get
+        {
+            var q = (__search ?? string.Empty).Trim();
+            return __families.Where(f => f.VisibleKids(__filter).Any(k => q.Length == 0
+                        || f.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || k.Child.FullName.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                .Select(f => q.Length == 0 || f.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ? f : new Family
+                {
+                    ParentKey = f.ParentKey, Name = f.Name, First = f.First, Last = f.Last, Phone = f.Phone,
+                    Kids = f.Kids.Where(k => k.Child.FullName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList()
+                }).ToList();
+        }
+    }
+
+    private static string AgeText(ChildModel c) => c.AgeOn(AppClock.Today) is { } age ? $"Age {age}" : "Age not known";
+
+    #endregion
+}

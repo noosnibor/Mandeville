@@ -116,13 +116,13 @@ public static class ServiceReportPdf
                     });
                     col.Item().Row(row =>
                     {
-                        Tile(row, r.VisitingMembers.ToString(), "Visiting members");
+                        Tile(row, r.VisitingMembers.ToString(), "Other Branch Members");
+                        Tile(row, r.MemberChildren.ToString(), "Members' children");
+                        Tile(row, r.VisitingChildren.ToString(), "Visiting children");
                         Tile(row, r.TotalInService.ToString(), "Total in the service");
-                        row.RelativeItem();
-                        row.RelativeItem();
                     });
                     foreach (var b in r.VisitingByBranch)
-                        col.Item().Element(x => Line_(x, $"Visiting from {b.Key}", b.Value.ToString()));
+                        col.Item().Element(x => Line_(x, $"Other Branch Members from {b.Key}", b.Value.ToString()));
                     col.Item().Row(row =>
                     {
                         row.RelativeItem().PaddingRight(12).Column(c =>

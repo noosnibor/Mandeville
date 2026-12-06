@@ -1,0 +1,396 @@
+﻿@implements IDisposable
+@inject IVisitorRepository VisitorRepo
+@inject IVisitorAttendanceRepository AttendanceRepo
+@inject IVisitorNoteRepository NoteRepo
+@inject IAppUserRepository UserRepo
+@inject IMemberRepository MemberRepo
+
+<ToastBar Toast="__toast" />
+
+@if (__loading)
+{
+    <div class="card cv-card"><p class="hint">Loading...</p></div>
+}
+else
+{
+    var overdueTotal = __people.Count(p => p.IsOverdue);
+    @* ---------- Team workload ---------- *@
+    <div class="cv-lab">Team workload &middot; @__people.Count unique visitor@(__people.Count == 1 ? "" : "s")</div>
+    <div class="cv-wl">
+        <div class="cv-wc pool">
+            <span class="cv-ring"><b>@Pool.Count</b></span>
+            <div><b class="n">Pool</b><small>Not assigned</small></div>
+        </div>
+        @foreach (var m in __team)
+        {
+            var mine = ForMember(m.Key);
+            var late = mine.Count(p => p.IsOverdue);
+            <div class="cv-wc @(late > 0 ? "late" : "")" style="--c:@AvatarStyle.Colour(m.Key)">
+                <span class="cv-ring" style="--p:@(MaxLoad == 0 ? 0 : mine.Count * 100 / MaxLoad)"><b>@mine.Count</b></span>
+                <div>
+                    <b class="n">@m.Name</b>
+                    @if (late > 0) { <small class="o">@late call@(late == 1 ? "" : "s") overdue</small> }
+                    <small>@LoadText(mine)</small>
+                </div>
+            </div>
+        }
+    </div>
+    @if (__people.Count > 0)
+    {
+        <div class="cv-bar" aria-hidden="true">
+            @if (Pool.Count > 0) { <span style="flex:@Pool.Count;--seg:#f59e0b"></span> }
+            @foreach (var m in __team.Where(t => ForMember(t.Key).Count > 0)) { <span style="flex:@ForMember(m.Key).Count;--seg:@AvatarStyle.Colour(m.Key)"></span> }
+        </div>
+        @if (overdueTotal > 0) { <p class="cv-note bad">@overdueTotal call@(overdueTotal == 1 ? " is" : "s are") past the next due date. A red card means that team member needs to catch up.</p> }
+        else { <p class="cv-note">Red cards show team members who are past a next due date.</p> }
+    }
+
+    @* ---------- Find and filter ---------- *@
+    <div class="field icon-field cv-search"><span class="if-wrap"><Icon Name="search" Size="18" Stroke="1.5" /><input type="search" placeholder="Search by name or phone" aria-label="Search visitors" @bind="__search" @bind:event="oninput" /></span></div>
+    <div class="cv-chips" role="tablist">
+        <button type="button" class="@(__filter == "all" ? "on" : "")" @onclick='() => __filter = "all"'>Everyone &middot; @__people.Count</button>
+        <button type="button" class="@(__filter == "pool" ? "on" : "")" @onclick='() => __filter = "pool"'>Pool &middot; @Pool.Count</button>
+        @foreach (var m in __team)
+        {
+            var key = m.Key.ToString();
+            <button type="button" class="@(__filter == key ? "on" : "")" @onclick="() => __filter = key">@m.Name</button>
+        }
+    </div>
+
+    @if (__people.Count == 0)
+    {
+        <div class="card cv-card"><p class="empty">No visitors yet. They show here once they are added on the Visitors page.</p></div>
+    }
+    else
+    {
+        @foreach (var g in Groups())
+        {
+            var isPool = g.Member is null;
+            var open = __expanded.Contains(g.Id) || __filter != "all";
+            var rows = open ? g.Shown : g.Shown.Take(GroupPreview).ToList();
+            <div class="cv-grp @(isPool ? "pool" : "") @(g.Overdue > 0 ? "red" : "")">
+                <div class="cv-gh">
+                    <span class="av" style="background:@(isPool ? "#f59e0b" : AvatarStyle.Colour(g.Member!.Value))">@(isPool ? "?" : AvatarStyle.Initials(g.First, g.Last))</span>
+                    <div><b>@g.Title</b><small>@g.Sub</small></div>
+                    @if (g.Overdue > 0) { <span class="lt">@g.Overdue overdue</span> }
+                    <span class="cnt">@g.Total</span>
+                </div>
+                @if (rows.Count == 0) { <p class="cv-empty">@(isPool ? "Everyone has someone following them up." : "No visitors match.")</p> }
+                @foreach (var p in rows)
+                {
+                    var person = p;
+                    var key = person.Visitor.flngKey;
+                    <div class="cv-r @(person.IsOverdue ? "od" : "")">
+                        <label class="cv-cb"><input type="checkbox" checked="@__selected.Contains(key)" @onchange="e => Toggle(key, e.Value is true)" aria-label="Select @person.Visitor.FullName" /><span></span></label>
+                        <span class="av" style="background:@AvatarStyle.Colour(key)">@AvatarStyle.Initials(person.Visitor.fstrFirstname, person.Visitor.fstrLastname)</span>
+                        <div class="t">
+                            <b>@person.Visitor.FullName@if (!string.IsNullOrWhiteSpace(person.Visitor.fstrGender)) { <span class="cv-g @GenderClass(person.Visitor.fstrGender)">@person.Visitor.fstrGender</span> }</b>
+                            @if (person.IsOverdue) { <span class="od-t">Call was due @person.Visitor.fdtmNextContactDate!.Value.ToString("d MMM") &middot; @person.DaysLate day@(person.DaysLate == 1 ? "" : "s") late</span> }
+                            <small>@(string.IsNullOrWhiteSpace(person.Visitor.fstrPhoneNumber) ? "No phone" : person.Visitor.fstrPhoneNumber) &middot; @person.Visits visit@(person.Visits == 1 ? "" : "s")@(person.LastVisit.HasValue ? " · last " + person.LastVisit.Value.ToString("d MMM") : "")</small>
+                        </div>
+                        <select class="cv-sel @(string.IsNullOrWhiteSpace(person.Reason) || person.Reason == FixedLists.AltarUnknown ? "dk" : "")" aria-label="Reason for the altar, @person.Visitor.FullName" disabled="@(person.ReasonVisit is null || __busy)" @onchange="e => SetReasonAsync(person, e.Value?.ToString())">
+                            <option value="" selected="@string.IsNullOrWhiteSpace(person.Reason)">Reason?</option>
+                            @foreach (var r in ReasonOptions(person)) { <option value="@r" selected="@(person.Reason == r)">@r</option> }
+                        </select>
+                    </div>
+                }
+                @if (g.Shown.Count > rows.Count) { <button type="button" class="cv-more" @onclick="() => __expanded.Add(g.Id)">Show @(g.Shown.Count - rows.Count) more</button> }
+                else if (open && __filter == "all" && g.Shown.Count > GroupPreview) { <button type="button" class="cv-more" @onclick="() => __expanded.Remove(g.Id)">Show fewer</button> }
+            </div>
+        }
+    }
+
+    @* ---------- Add the ticked people to Incoming members ---------- *@
+    @if (__showIncoming && __selected.Count > 0)
+    {
+        <Modal Title="Add to Incoming members" Subtitle="They move off this list and appear on the Incoming members page." Icon="userplus" OnClose="() => __showIncoming = false">
+            <div class="cv-who">
+                @foreach (var p in __people.Where(p => __selected.Contains(p.Visitor.flngKey))) { <span>@p.Visitor.FullName</span> }
+            </div>
+            <div class="field"><label for="cv-path">Their path</label>
+                <select id="cv-path" @bind="__path">
+                    @foreach (var path in FixedLists.IncomingPaths) { <option value="@path">@path</option> }
+                </select></div>
+            <div class="cv-mfoot">
+                <button type="button" class="btn" @onclick="() => __showIncoming = false">Cancel</button>
+                <button type="button" class="btn btn-primary" disabled="@__busy" @onclick="AddToIncomingAsync">Add @__selected.Count @(__selected.Count == 1 ? "person" : "people")</button>
+            </div>
+        </Modal>
+    }
+
+    @* ---------- Assign the ticked people ---------- *@
+    @if (__selected.Count > 0)
+    {
+        <div class="cv-act">
+            <span>@__selected.Count selected</span>
+            <select aria-label="Assign to" @bind="__target">
+                <option value="">Assign to...</option>
+                @foreach (var m in __team) { <option value="@m.Key">@m.Name</option> }
+                <option value="pool">Back to the pool</option>
+            </select>
+            <button type="button" class="go" disabled="@(string.IsNullOrEmpty(__target) || __busy)" @onclick="AssignSelectedAsync">Assign</button>
+            <button type="button" class="inc" disabled="@__busy" @onclick="() => __showIncoming = true">Add to Incoming members</button>
+            <button type="button" class="clr" aria-label="Clear selection" @onclick="() => __selected.Clear()"><Icon Name="x" Size="16" Stroke="2" /></button>
+        </div>
+    }
+}
+
+@code {
+    #region Private Fields
+
+    private readonly CancellationTokenSource __cts = new();
+
+    /// <summary>Raised after people are assigned or a reason changes, so the page badges and summary refresh.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private const int GroupPreview = 8;
+
+    private ToastMessageModel? __toast;
+    private bool __loading = true, __busy;
+    private string __search = string.Empty, __filter = "all", __target = string.Empty;
+    private List<Person> __people = [];
+    private List<(Guid Key, string Name)> __team = [];
+    private readonly HashSet<Guid> __selected = [];
+    private readonly HashSet<string> __expanded = [];
+    private bool __showIncoming;
+    private string __path = "Joining the church";
+
+    /// <summary>One unique visitor with the visits, altar reason and follow-up details shown on the row.</summary>
+    private sealed class Person
+    {
+        public VisitorModel Visitor { get; init; } = new();
+        public int Visits { get; init; }
+        public DateTime? LastVisit { get; init; }
+        /// <summary>The visit that holds the altar reason (or the latest visit when none has one). Null when the person has no visit.</summary>
+        public VisitorAttendanceModel? ReasonVisit { get; init; }
+        public string? Reason => FixedLists.IsMembershipReason(ReasonVisit?.fstrAltarReason) ? "Membership" : ReasonVisit?.fstrAltarReason;
+        public bool IsOverdue => Visitor.flngFollowUpMemberKey is not null && Visitor.fdtmNextContactDate is { } d && d.Date < AppClock.Today;
+        public int DaysLate => Visitor.fdtmNextContactDate is { } d ? (AppClock.Today - d.Date).Days : 0;
+    }
+
+    #endregion
+
+    #region Lifecycle
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch { __toast = new() { ToastType = ToastTypeModel.Danger, Message = "Could not load the visitors. Please try again." }; }
+        finally { __loading = false; }
+    }
+
+    public void Dispose() { __cts.Cancel(); __cts.Dispose(); }
+
+    #endregion
+
+    #region Loading
+
+    /// <summary>Builds one row per unique visitor (children are on the Children tab, and people already moved to members are left out) and the list of team members.</summary>
+    private async Task LoadAsync()
+    {
+        var visitors = (await VisitorRepo.SelectVisitor(cancellationToken: __cts.Token)).Where(v => v.fstrStatus is "Visitor" or "Regular Visitor" && !string.Equals(v.fstrAgeGroup, "Child", StringComparison.OrdinalIgnoreCase)).ToList();
+        var attendance = (await AttendanceRepo.SelectVisitorAttendance(cancellationToken: __cts.Token)).ToLookup(a => a.flngVisitorKey);
+
+        // The team is the members whose sign-in has a Connection role (Connection team lead, Connection team member, or any role with "connect" in its name)
+        var users = await UserRepo.SelectAppUser(active: true, cancellationToken: __cts.Token);
+        var teamKeys = users.Where(u => u.flngMemberKey is not null && u.GetAllRoles().Any(r => r.Contains("connect", StringComparison.OrdinalIgnoreCase)))
+                            .Select(u => u.flngMemberKey!.Value).ToHashSet();
+        var members = (await MemberRepo.SelectMember(membershipStatus: "Active", cancellationToken: __cts.Token)).Where(m => teamKeys.Contains(m.flngKey)).ToList();
+
+        __people = visitors.Select(v =>
+        {
+            var visits = attendance[v.flngKey].OrderByDescending(a => a.fdtmServiceDate).ToList();
+            return new Person
+            {
+                Visitor = v, Visits = visits.Count, LastVisit = visits.FirstOrDefault()?.fdtmServiceDate,
+                ReasonVisit = visits.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.fstrAltarReason)) ?? visits.FirstOrDefault()
+            };
+        }).ToList();
+
+        // The connection team, plus anyone outside it who already has visitors so their work is not hidden
+        var team = members.ToDictionary(m => m.flngKey, m => m.FullName);
+        foreach (var v in visitors.Where(v => v.flngFollowUpMemberKey is not null && !team.ContainsKey(v.flngFollowUpMemberKey.Value)))
+            team[v.flngFollowUpMemberKey!.Value] = v.fstrFollowUpName ?? "Team member";
+        // Team members with overdue calls come first so the red cards are seen straight away
+        __team = team.Select(t => (t.Key, t.Value))
+                     .OrderByDescending(t => __people.Any(p => p.Visitor.flngFollowUpMemberKey == t.Key && p.IsOverdue))
+                     .ThenBy(t => t.Value).ToList();
+        __selected.RemoveWhere(k => !__people.Any(p => p.Visitor.flngKey == k));
+    }
+
+    #endregion
+
+    #region Grouping
+
+    private static string GenderClass(string? gender) => string.Equals(gender, "Male", StringComparison.OrdinalIgnoreCase) ? "m" : string.Equals(gender, "Female", StringComparison.OrdinalIgnoreCase) ? "f" : "";
+
+    /// <summary>The line under the Pool title: how many men and women are waiting, then the hint.</summary>
+    private string PoolSub()
+    {
+        var men = Pool.Count(p => string.Equals(p.Visitor.fstrGender, "Male", StringComparison.OrdinalIgnoreCase));
+        var women = Pool.Count(p => string.Equals(p.Visitor.fstrGender, "Female", StringComparison.OrdinalIgnoreCase));
+        return Pool.Count == 0 ? "Tick people, then choose who follows them up" : $"{men} male · {women} female — tick people, then choose who follows them up";
+    }
+
+    private List<Person> Pool => __people.Where(p => p.Visitor.flngFollowUpMemberKey is null).ToList();
+
+    private List<Person> ForMember(Guid key) => __people.Where(p => p.Visitor.flngFollowUpMemberKey == key).ToList();
+
+    private int MaxLoad => __team.Count == 0 ? 0 : __team.Max(t => ForMember(t.Key).Count);
+
+    /// <summary>The people who match the search, overdue first, then newest visit first.</summary>
+    private List<Person> Show(List<Person> list)
+    {
+        var q = (__search ?? string.Empty).Trim();
+        return list.Where(p => q.Length == 0 || p.Visitor.FullName.Contains(q, StringComparison.OrdinalIgnoreCase) || (p.Visitor.fstrPhoneNumber ?? string.Empty).Contains(q))
+                   .OrderByDescending(p => p.IsOverdue).ThenByDescending(p => p.LastVisit).ThenBy(p => p.Visitor.fstrFirstname).ToList();
+    }
+
+    private static string LoadText(List<Person> mine)
+    {
+        var prayer = mine.Count(p => p.Reason == "Prayer");
+        var membership = mine.Count(p => p.Reason == "Membership");
+        var parts = new List<string>();
+        if (prayer > 0) parts.Add($"{prayer} prayer");
+        if (membership > 0) parts.Add($"{membership} membership");
+        return parts.Count > 0 ? string.Join(" · ", parts) : $"{mine.Count} visitor{(mine.Count == 1 ? "" : "s")}";
+    }
+
+    private IEnumerable<string> ReasonOptions(Person p)
+    {
+        var all = FixedLists.AltarReasons.Append(FixedLists.AltarUnknown);
+        return p.Reason is { Length: > 0 } r && !all.Contains(r) ? all.Append(r) : all;
+    }
+
+    #endregion
+
+    #region Group list
+
+    /// <summary>One block on screen: the pool or one team member, with the people that match the search.</summary>
+    private sealed record Group(string Id, string Title, string First, string Last, string Sub, Guid? Member, List<Person> Shown, int Total, int Overdue);
+
+    private List<Group> Groups()
+    {
+        var list = new List<Group>();
+        if (__filter is "all" or "pool")
+            list.Add(new("pool", "Pool - waiting to be assigned", "", "", PoolSub(), null, Show(Pool), Pool.Count, 0));
+
+        foreach (var m in __team.Where(t => __filter == "all" || __filter == t.Key.ToString()))
+        {
+            var all = ForMember(m.Key);
+            var shown = Show(all);
+            if (shown.Count == 0 && __filter == "all") continue;
+            var parts = m.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            list.Add(new(m.Key.ToString(), m.Name, parts.FirstOrDefault() ?? "", parts.Length > 1 ? parts[^1] : "", LoadText(all), m.Key, shown, all.Count, all.Count(p => p.IsOverdue)));
+        }
+        return list;
+    }
+
+    #endregion
+
+    #region Actions
+
+    private void Toggle(Guid key, bool on) { if (on) __selected.Add(key); else __selected.Remove(key); }
+
+    /// <summary>Gives the ticked visitors to the chosen team member (or back to the pool). A new follow-up starts with a call due today.</summary>
+    private async Task AssignSelectedAsync()
+    {
+        if (__busy || string.IsNullOrEmpty(__target) || __selected.Count == 0) return;
+
+        Guid? member = __target == "pool" ? null : Guid.TryParse(__target, out var g) ? g : null;
+        if (__target != "pool" && member is null) return;
+
+        __busy = true;
+        var done = 0;
+        try
+        {
+            foreach (var key in __selected.ToList())
+            {
+                var person = __people.FirstOrDefault(p => p.Visitor.flngKey == key);
+                if (person is null || person.Visitor.flngFollowUpMemberKey == member) continue;
+
+                var assign = await VisitorRepo.AssignVisitorConnect(key, member, AppConstants.Who, __cts.Token);
+                if (!assign.IsSuccess) { __toast = assign; break; }
+
+                if (member is not null && person.Visitor.fdtmNextContactDate is null)
+                {
+                    person.Visitor.fdtmNextContactDate = AppClock.Today;
+                    person.Visitor.fstrWho = AppConstants.Who;
+                    var update = await VisitorRepo.AddOrUpdateVisitor(person.Visitor, false, __cts.Token);
+                    if (!update.IsSuccess) { __toast = update; break; }
+                }
+                done++;
+            }
+
+            await LoadAsync();
+            if (__toast is null || __toast.IsSuccess)
+                __toast = new() { ToastType = ToastTypeModel.Success, Message = member is null ? $"{done} visitor(s) moved back to the pool" : $"Assigned. {done} visitor(s) now with the team member" };
+            __selected.Clear(); __target = string.Empty;
+            await OnChanged.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+        finally { __busy = false; }
+    }
+
+    /// <summary>Moves the ticked visitors to Incoming members with the chosen path and saves a note on each one.</summary>
+    private async Task AddToIncomingAsync()
+    {
+        if (__busy || __selected.Count == 0) return;
+        __busy = true;
+        var done = 0;
+        try
+        {
+            foreach (var key in __selected.ToList())
+            {
+                var person = __people.FirstOrDefault(p => p.Visitor.flngKey == key);
+                if (person is null) continue;
+
+                var v = person.Visitor;
+                v.fstrStatus = "Incoming Member";
+                v.fstrPath = __path;
+                v.fstrWho = AppConstants.Who;
+                var saved = await VisitorRepo.AddOrUpdateVisitor(v, false, __cts.Token);
+                if (!saved.IsSuccess) { __toast = saved; break; }
+
+                await NoteRepo.AddVisitorNote(new VisitorNoteModel
+                {
+                    flngVisitorKey = key, fdtmNoteDate = AppClock.Today, fstrWho = AppConstants.Who,
+                    fstrNote = $"Added to Incoming members ({__path}) from the Connections team lead."
+                }, __cts.Token);
+                done++;
+            }
+
+            await LoadAsync();
+            if (__toast is null || __toast.IsSuccess)
+                __toast = new() { ToastType = ToastTypeModel.Success, Message = $"{done} visitor(s) added to Incoming members" };
+            __showIncoming = false;
+            await OnChanged.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+        finally { __busy = false; }
+    }
+
+    /// <summary>Saves the altar reason on the visit that holds it ("Don't know" is saved as a reason; the blank choice clears it).</summary>
+    private async Task SetReasonAsync(Person person, string? reason)
+    {
+        if (__busy || person.ReasonVisit is null) return;
+        __busy = true;
+        try
+        {
+            person.ReasonVisit.fstrAltarReason = string.IsNullOrWhiteSpace(reason) ? null : reason;
+            person.ReasonVisit.fstrWho = AppConstants.Who;
+            var saved = await AttendanceRepo.AddOrUpdateVisitorAttendance(person.ReasonVisit, false, __cts.Token);
+            __toast = saved;
+            await LoadAsync();
+            if (saved.IsSuccess) await OnChanged.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+        finally { __busy = false; }
+    }
+
+    #endregion
+}
