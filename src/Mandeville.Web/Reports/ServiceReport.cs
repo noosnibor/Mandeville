@@ -1,4 +1,6 @@
-﻿namespace Mandeville.Web.Reports;
+﻿using Mandeville.Library.Model;
+
+namespace Mandeville.Web.Reports;
 
 /// <summary>Everything printed on one service report. Numbers only: no names and no care notes.</summary>
 public class ServiceReport
@@ -24,6 +26,12 @@ public class ServiceReport
 
     /// <summary>Total for each reason for going to the altar (every known reason is listed, even with 0).</summary>
     public List<(string Reason, int Count)> AltarReasons { get; set; } = [];
+
+    /// <summary>Visitors who came to this service and were removed afterwards. They are not counted in the visitor totals above.</summary>
+    public List<RemovedVisitor> RemovedVisitors { get; set; } = [];
+
+    /// <summary>How many were removed for each reason (every known reason is listed, even with 0).</summary>
+    public List<(string Reason, int Count)> RemovedByReason => RemovalNotes.Summarise(RemovedVisitors.Select(r => r.Reason));
 
     public int Baptised { get; set; }
     public int Called { get; set; }

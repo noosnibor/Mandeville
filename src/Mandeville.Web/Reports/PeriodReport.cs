@@ -1,4 +1,6 @@
-﻿namespace Mandeville.Web.Reports;
+﻿using Mandeville.Library.Model;
+
+namespace Mandeville.Web.Reports;
 
 /// <summary>The kinds of period a report can cover.</summary>
 public static class PeriodKinds
@@ -118,6 +120,12 @@ public class PeriodReport
     public int VisitorsChild { get; set; }
     public int WentToAltar { get; set; }
     public List<(string Reason, int Count)> AltarReasons { get; set; } = [];
+
+    /// <summary>Visitors removed during the period. They are not counted in the visitor totals above.</summary>
+    public List<RemovedVisitor> RemovedVisitors { get; set; } = [];
+
+    /// <summary>How many were removed for each reason (every known reason is listed, even with 0).</summary>
+    public List<(string Reason, int Count)> RemovedByReason => RemovalNotes.Summarise(RemovedVisitors.Select(r => r.Reason));
     public int Baptised { get; set; }
 
     #endregion

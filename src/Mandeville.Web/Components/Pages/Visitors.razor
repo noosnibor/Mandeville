@@ -1,19 +1,18 @@
 ﻿@page "/visitors"
-@attribute [PageAccess(PageKeys.Visitors, "Visitors", "People", "userplus", Tint = "c3", Tabs = "Add visitor,Returning visitor,Thank you messages", Bar = true, Order = 20)]
+@attribute [PageAccess(PageKeys.Visitors, "Visitors", "People", "userplus", Tint = "c3", Tabs = "Add visitor,Returning visitor,Thank you messages,Broadcast", Bar = true, Order = 20)]
 
 <PageTitle>Visitors</PageTitle>
 
 <div class="mod wide vpage">
 <div class="mhead"><span class="mhead-ico"><Icon Name="userplus" Size="26" Stroke="1.5" /></span><div><h1>Visitors</h1><p>Welcome guests and record their visits. The Connections team takes it from the altar.</p></div></div>
 
-@if ((__canAdd ? 1 : 0) + (__canReturning ? 1 : 0) + (__canThank ? 2 : 0) > 1)
+@if ((__canAdd ? 1 : 0) + (__canReturning ? 1 : 0) + (__canThank ? 1 : 0) + (__canBroadcast ? 1 : 0) > 1)
 {
     <div class="tabs tabs-seg">
         @if (__canAdd) { <button class="tab @(__tab == 0 ? "active" : "")" @onclick="() => __tab = 0"><Icon Name="userplus" Size="18" />Add Visitor</button> }
         @if (__canReturning) { <button class="tab @(__tab == 1 ? "active" : "")" @onclick="() => __tab = 1"><Icon Name="refresh" Size="18" /><span class="tl-d">Returning Visitor</span><span class="tl-m">Return</span></button> }
         @if (__canThank) { <button class="tab @(__tab == 2 ? "active" : "")" @onclick="() => __tab = 2"><Icon Name="mail" Size="18" /><span class="tl-d">Thank You Messages</span><span class="tl-m">Message</span></button> }
-        @* Broadcast uses the same permission as the Thank You Messages tab *@
-        @if (__canThank) { <button class="tab @(__tab == 3 ? "active" : "")" @onclick="() => __tab = 3"><Icon Name="mega" Size="18" /><span class="tl-d">Broadcast</span><span class="tl-m">Broadcast</span></button> }
+        @if (__canBroadcast) { <button class="tab @(__tab == 3 ? "active" : "")" @onclick="() => __tab = 3"><Icon Name="mega" Size="18" /><span class="tl-d">Broadcast</span><span class="tl-m">Broadcast</span></button> }
     </div>
 }
 
@@ -46,7 +45,7 @@
     private int __tab;
     private int __panelKey;
     private string? __viewDate;
-    private bool __canAdd = true, __canReturning = true, __canThank = true;
+    private bool __canAdd = true, __canReturning = true, __canThank = true, __canBroadcast = true;
 
     #endregion
 
@@ -58,6 +57,7 @@
         __canAdd = user?.CanTab(PageKeys.Visitors, "Add visitor") ?? false;
         __canReturning = user?.CanTab(PageKeys.Visitors, "Returning visitor") ?? false;
         __canThank = user?.CanTab(PageKeys.Visitors, "Thank you messages") ?? false;
-        __tab = __canAdd ? 0 : __canReturning ? 1 : 2;
+        __canBroadcast = user?.CanTab(PageKeys.Visitors, "Broadcast") ?? false;
+        __tab = __canAdd ? 0 : __canReturning ? 1 : __canThank ? 2 : __canBroadcast ? 3 : 0;
     }
 }

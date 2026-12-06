@@ -81,6 +81,22 @@ else if (__report is not null)
             <div class="rp-row"><span>Waiting for a connector</span><b>@r.WaitingForConnector</b></div>
         </section>
 
+        @if (r.RemovedVisitors.Count > 0)
+        {
+    <section class="rp-card" style="--c:#ef4444">
+                <div class="rp-head"><span class="rp-ico"><Icon Name="trash" Size="19" Stroke="1.8" /></span><h2>Removed visitors</h2><span class="n">@r.RemovedVisitors.Count removed</span></div>
+                <p class="hint rp-rm-note">Not counted in the visitor totals.</p>
+                @foreach (var (reason, count) in r.RemovedByReason)
+                {
+                    <div class="rp-row"><span>@reason</span><b>@count</b></div>
+                }
+                @foreach (var x in r.RemovedVisitors)
+                {
+                    <div class="rp-rm"><b>@x.Name</b><span>@x.Reason</span><small>@x.Detail &middot; removed by @(x.RemovedBy ?? "someone") &middot; @x.RemovedOn.ToString("d MMM")</small></div>
+                }
+            </section>
+        }
+
         <section class="rp-card" style="--c:#f59e0b">
             <div class="rp-head"><span class="rp-ico"><Icon Name="userplus" Size="19" Stroke="1.8" /></span><h2>Incoming members</h2><span class="n">@r.IncomingTotal in the process</span></div>
             <div class="rp-row"><span>New believers</span><b>@r.IncomingNewBelievers</b></div>
@@ -245,6 +261,22 @@ else
                     <div class="rp-row sub"><span>@reason</span><b>@count</b></div>
                 }
             </section>
+
+            @if (p.RemovedVisitors.Count > 0)
+            {
+        <section class="rp-card" style="--c:#ef4444">
+                    <div class="rp-head"><span class="rp-ico"><Icon Name="trash" Size="19" Stroke="1.8" /></span><h2>Removed visitors</h2><span class="n">@p.RemovedVisitors.Count removed</span></div>
+                    <p class="hint rp-rm-note">Not counted in the visitor totals.</p>
+                    @foreach (var (reason, count) in p.RemovedByReason)
+                    {
+                        <div class="rp-row"><span>@reason</span><b>@count</b></div>
+                    }
+                    @foreach (var x in p.RemovedVisitors)
+                    {
+                        <div class="rp-rm"><b>@x.Name</b><span>@x.Reason</span><small>@x.Detail &middot; removed by @(x.RemovedBy ?? "someone") &middot; @x.RemovedOn.ToString("d MMM")</small></div>
+                    }
+                </section>
+            }
 
             <section class="rp-card" style="--c:#f59e0b">
                 <div class="rp-head"><span class="rp-ico"><Icon Name="userplus" Size="19" Stroke="1.8" /></span><h2>Membership growth</h2><span class="n">this period</span></div>

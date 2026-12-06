@@ -69,6 +69,9 @@ public static class FixedLists
 
     #endregion
 
+    /// <summary>The reasons a visitor can be removed from the lists (chosen when the person is removed, then counted on the reports).</summary>
+    public static readonly string[] RemovalReasons = ["Wrong number", "Cannot reach", "Don't need to call back", "Not interested in ministry"];
+
     /// <summary>The altar reason saved when the team lead does not know why the person came to the altar.</summary>
     public const string AltarUnknown = "Don't know";
 

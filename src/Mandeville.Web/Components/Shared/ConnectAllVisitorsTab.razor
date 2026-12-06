@@ -92,12 +92,19 @@ else
                             <option value="" selected="@string.IsNullOrWhiteSpace(person.Reason)">Reason?</option>
                             @foreach (var r in ReasonOptions(person)) { <option value="@r" selected="@(person.Reason == r)">@r</option> }
                         </select>
+                        <button type="button" class="rv-btn" aria-label="Remove @person.Visitor.FullName" title="Remove this visitor" disabled="@__busy" @onclick="() => __removing = person.Visitor"><Icon Name="trash" Size="16" Stroke="1.8" /></button>
                     </div>
                 }
                 @if (g.Shown.Count > rows.Count) { <button type="button" class="cv-more" @onclick="() => __expanded.Add(g.Id)">Show @(g.Shown.Count - rows.Count) more</button> }
                 else if (open && __filter == "all" && g.Shown.Count > GroupPreview) { <button type="button" class="cv-more" @onclick="() => __expanded.Remove(g.Id)">Show fewer</button> }
             </div>
         }
+    }
+
+    @* ---------- Remove one visitor (reason and note required) ---------- *@
+    @if (__removing is not null)
+    {
+        <RemoveVisitorDialog Visitor="__removing" OnClose="() => __removing = null" OnRemoved="OnRemovedAsync" />
     }
 
     @* ---------- Add the ticked people to Incoming members ---------- *@
@@ -337,6 +344,18 @@ else
     }
 
     /// <summary>Moves the ticked visitors to Incoming members with the chosen path and saves a note on each one.</summary>
+    /// <summary>The visitor being removed (the dialog is open while this is set).</summary>
+    private VisitorModel? __removing;
+
+    private async Task OnRemovedAsync()
+    {
+        var name = __removing?.FullName;
+        __removing = null;
+        await LoadAsync();
+        __toast = new() { ToastType = ToastTypeModel.Success, Message = $"{name} was removed" };
+        await OnChanged.InvokeAsync();
+    }
+
     private async Task AddToIncomingAsync()
     {
         if (__busy || __selected.Count == 0) return;

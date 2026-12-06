@@ -10,6 +10,7 @@ public class ServiceReportBuilder(
     IServiceRepository serviceRepo,
     IVisitorRepository visitorRepo,
     IVisitorAttendanceRepository visitorAttendanceRepo,
+    IVisitorNoteRepository visitorNoteRepo,
     IMemberRepository memberRepo,
     IMemberAttendanceRepository memberAttendanceRepo,
     IVisitingAttendanceRepository visitingAttendanceRepo,
@@ -30,6 +31,7 @@ public class ServiceReportBuilder(
     private readonly IServiceRepository __serviceRepo = serviceRepo;
     private readonly IVisitorRepository __visitorRepo = visitorRepo;
     private readonly IVisitorAttendanceRepository __visitorAttendanceRepo = visitorAttendanceRepo;
+    private readonly IVisitorNoteRepository __visitorNoteRepo = visitorNoteRepo;
     private readonly IMemberRepository __memberRepo = memberRepo;
     private readonly IMemberAttendanceRepository __memberAttendanceRepo = memberAttendanceRepo;
     private readonly IVisitingAttendanceRepository __visitingAttendanceRepo = visitingAttendanceRepo;
@@ -61,12 +63,26 @@ public class ServiceReportBuilder(
         };
 
         await AddVisitorsAsync(report, date, cancellationToken);
+        await AddRemovedVisitorsAsync(report, date, cancellationToken);
         await AddIncomingAsync(report, date, cancellationToken);
         await AddMembersAsync(report, service, date, cancellationToken);
         await AddEvangelismAsync(report, date, cancellationToken);
         await AddFinanceAsync(report, date, cancellationToken);
         return report;
     }
+
+    #region Removed visitors
+
+    /// <summary>People who attended this service date and were later removed (their visits are deleted, so they are read back from the inactive rows).</summary>
+    private async Task AddRemovedVisitorsAsync(ServiceReport r, DateTime date, CancellationToken ct)
+    {
+        var removed = await RemovedVisitorFinder.FindAsync(__visitorRepo, __visitorNoteRepo, ct);
+        if (removed.Count == 0) return;
+        var attended = (await __visitorAttendanceRepo.SelectVisitorAttendance(serviceDate: date, active: false, cancellationToken: ct)).Select(a => a.flngVisitorKey).ToHashSet();
+        r.RemovedVisitors = removed.Where(x => attended.Contains(x.VisitorKey)).ToList();
+    }
+
+    #endregion
 
     #region Visitors
 

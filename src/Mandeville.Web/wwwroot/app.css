@@ -3842,3 +3842,20 @@ html { zoom: var(--ui-scale); }
 .vpage .cv-g.f { background: #ffe4f0; color: #b4236b; }
 :root[data-theme="dark"] .vpage .cv-g.m { background: rgba(78, 161, 255, .2); color: var(--brand-ink); }
 :root[data-theme="dark"] .vpage .cv-g.f { background: rgba(236, 72, 153, .2); color: #f9a8d4; }
+
+/* ---------- Remove visitor (button, dialog, report card) ---------- */
+.rv-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 2.2rem; height: 2.2rem; padding: 0; border: 1px solid var(--border, #d6dde8); border-radius: .6rem; background: transparent; color: #b42318; cursor: pointer; }
+.rv-btn:hover:not(:disabled) { background: rgba(239, 68, 68, .1); border-color: #ef4444; }
+.rv-btn:disabled { opacity: .5; cursor: default; }
+.vcard-foot .rv-btn { width: auto; min-width: 2.6rem; height: auto; align-self: stretch; border: 0; border-radius: 0; }
+.rv-hint { margin: 0 0 .7rem; font-size: .85rem; opacity: .8; }
+.rv-err { margin: .2rem 0 .6rem; color: #b42318; font-size: .88rem; font-weight: 600; }
+.rv-modal textarea { width: 100%; resize: vertical; }
+.rv-go { background: #dc2626; border-color: #dc2626; color: #fff; }
+.rv-go:hover:not(:disabled) { background: #b91c1c; }
+.rp-rm-note { margin: .1rem 0 .4rem; }
+.rp-rm { display: grid; grid-template-columns: 1fr auto; gap: .05rem .6rem; padding: .45rem 0; border-top: 1px solid rgba(128, 128, 128, .2); }
+.rp-rm span { font-weight: 600; font-size: .85rem; color: #b42318; text-align: right; }
+.rp-rm small { grid-column: 1 / -1; opacity: .75; }
+.cv-r .rv-btn { margin-left: .3rem; }
+@media (max-width: 640px) { .cv-r .rv-btn { width: 2rem; height: 2rem; } }

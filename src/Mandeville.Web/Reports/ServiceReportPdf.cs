@@ -75,6 +75,14 @@ public static class ServiceReportPdf
                         });
                     });
 
+                    // Visitors who came and were removed (numbers only, like the rest of this report; they are not in the totals above)
+                    if (r.RemovedVisitors.Count > 0)
+                        col.Item().PaddingTop(6).Column(c =>
+                        {
+                            c.Item().Element(x => Header(x, "Removed visitors (not counted above)", r.RemovedVisitors.Count.ToString()));
+                            foreach (var (reason, count) in r.RemovedByReason) c.Item().Element(x => Line_(x, reason, count.ToString()));
+                        });
+
                     // 2. Incoming members
                     col.Item().PaddingTop(8).Element(c => Heading(c, "2. Incoming members"));
                     col.Item().Row(row =>

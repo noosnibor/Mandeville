@@ -1,0 +1,81 @@
+﻿@implements IDisposable
+@inject IVisitorRepository VisitorRepo
+@inject IVisitorAttendanceRepository AttendanceRepo
+@inject IVisitorNoteRepository NoteRepo
+
+@* Asks why a visitor is being removed (one of the four reasons) and for a note, saves the note on the visitor, then removes them.
+   The reports read the note back, so removed visitors are counted by reason there. *@
+<Modal Title="Remove visitor" Subtitle="@Visitor.FullName" Icon="trash" CssClass="rv-modal" OnClose="CloseAsync">
+    <p class="rv-hint">They leave the visitor lists and are no longer counted as visitors on the reports. The reports show them under Removed visitors with the reason.</p>
+    <div class="field"><label for="rv-reason">Reason</label>
+        <select id="rv-reason" @bind="__reason" disabled="@__busy">
+            <option value="">Choose a reason...</option>
+            @foreach (var r in FixedLists.RemovalReasons) { <option value="@r">@r</option> }
+        </select></div>
+    <div class="field"><label for="rv-note">Note <small>(required)</small></label>
+        <textarea id="rv-note" rows="3" maxlength="400" placeholder="What happened? For example: called twice, number is disconnected." @bind="__note" @bind:event="oninput" disabled="@__busy"></textarea></div>
+    @if (!string.IsNullOrEmpty(__error)) { <p class="rv-err" role="alert">@__error</p> }
+    <div class="cv-mfoot">
+        <button type="button" class="btn" disabled="@__busy" @onclick="CloseAsync">Cancel</button>
+        <button type="button" class="btn rv-go" disabled="@__busy" @onclick="RemoveAsync">Remove visitor</button>
+    </div>
+</Modal>
+
+@code {
+    #region Parameters
+
+    [Parameter, EditorRequired] public VisitorModel Visitor { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>Raised after the visitor has been removed so the parent can reload its list.</summary>
+    [Parameter] public EventCallback OnRemoved { get; set; }
+
+    #endregion
+
+    #region Private Fields
+
+    private readonly CancellationTokenSource __cts = new();
+    private string __reason = string.Empty, __note = string.Empty, __error = string.Empty;
+    private bool __busy;
+
+    #endregion
+
+    public void Dispose() { __cts.Cancel(); __cts.Dispose(); }
+
+    private Task CloseAsync() => __busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    #region Removing
+
+    private async Task RemoveAsync()
+    {
+        if (__busy) return;
+        if (string.IsNullOrEmpty(__reason)) { __error = "Choose why this visitor is being removed."; return; }
+        if (string.IsNullOrWhiteSpace(__note)) { __error = "Please write a short note."; return; }
+
+        __error = string.Empty;
+        __busy = true;
+        try
+        {
+            // The note is saved first because a note can only be added while the visitor still exists
+            var noted = await NoteRepo.AddVisitorNote(new VisitorNoteModel
+            {
+                flngVisitorKey = Visitor.flngKey, fdtmNoteDate = AppClock.Today, fstrWho = AppConstants.Who,
+                fstrNote = RemovalNotes.Text(__reason, __note)
+            }, __cts.Token);
+            if (!noted.IsSuccess) { __error = noted.Message ?? "Could not save the note. Please try again."; return; }
+
+            var deleted = await VisitorRepo.DeleteVisitor(Visitor.flngKey, AppConstants.Who, __cts.Token);
+            if (!deleted.IsSuccess) { __error = deleted.Message ?? "Could not remove the visitor. Please try again."; return; }
+
+            // Their visits go with them, so no total keeps counting a removed visitor
+            foreach (var visit in await AttendanceRepo.SelectVisitorAttendance(visitorKey: Visitor.flngKey, cancellationToken: __cts.Token))
+                await AttendanceRepo.DeleteVisitorAttendance(visit.flngKey, AppConstants.Who, __cts.Token);
+
+            await OnRemoved.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch { __error = "Something went wrong. Please try again."; }
+        finally { __busy = false; }
+    }
+
+    #endregion
+}

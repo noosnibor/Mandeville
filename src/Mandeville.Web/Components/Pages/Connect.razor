@@ -1,5 +1,5 @@
 ﻿@page "/connect"
-@attribute [PageAccess(PageKeys.Connect, "Connections", "People", "link", Tint = "c4", Short = "Connections", Tabs = "Team lead,My team members", OwnOnlyOption = true, Bar = true, Order = 30)]
+@attribute [PageAccess(PageKeys.Connect, "Connections", "People", "link", Tint = "c4", Short = "Connections", Tabs = "Team lead,All visitors,Children,My team members", OwnOnlyOption = true, Bar = true, Order = 30)]
 @using System.Security.Claims
 @using Mandeville.Web.Dashboards
 @inject FollowUpBadge FollowUps
@@ -29,13 +29,12 @@
         </div>
     }
 
-    @if (__isLead && __showLeadTab)
+    @if (__isLead && TabCount > 1)
     {
-        @* All Visitors uses the same permission as the Team Lead tab *@
         <div class="tabs tabs-seg tabs-auto">
-            <button class="tab @(__tab == 0 ? "active" : "")" @onclick="() => __tab = 0"><Icon Name="users" Size="18" /><span class="tl-d">Team Lead</span><span class="tl-m">Lead</span></button>
-            <button class="tab @(__tab == 2 ? "active" : "")" @onclick="() => __tab = 2"><Icon Name="userplus" Size="18" /><span class="tl-d">All Visitors</span><span class="tl-m">Visitors</span></button>
-            <button class="tab @(__tab == 3 ? "active" : "")" @onclick="() => __tab = 3"><Icon Name="heart" Size="18" /><span class="tl-d">Children</span><span class="tl-m">Children</span></button>
+            @if (__showLeadTab) { <button class="tab @(__tab == 0 ? "active" : "")" @onclick="() => __tab = 0"><Icon Name="users" Size="18" /><span class="tl-d">Team Lead</span><span class="tl-m">Lead</span></button> }
+            @if (__showAllTab) { <button class="tab @(__tab == 2 ? "active" : "")" @onclick="() => __tab = 2"><Icon Name="userplus" Size="18" /><span class="tl-d">All Visitors</span><span class="tl-m">Visitors</span></button> }
+            @if (__showChildTab) { <button class="tab @(__tab == 3 ? "active" : "")" @onclick="() => __tab = 3"><Icon Name="heart" Size="18" /><span class="tl-d">Children</span><span class="tl-m">Children</span></button> }
             @if (__showTeamTab) { <button class="tab @(__tab == 1 ? "active" : "")" @onclick="() => __tab = 1"><Icon Name="user" Size="18" /><span class="tl-d">My Team Members</span><span class="tl-m">My Team</span></button> }
         </div>
     }
@@ -45,11 +44,11 @@
     {
         <ConnectLeadTab OnChanged="OnLeadChanged" />
     }
-    else if (__isLead && __showLeadTab && __tab == 2)
+    else if (__isLead && __showAllTab && __tab == 2)
     {
         <ConnectAllVisitorsTab OnChanged="OnAllChanged" />
     }
-    else if (__isLead && __showLeadTab && __tab == 3)
+    else if (__isLead && __showChildTab && __tab == 3)
     {
         <ConnectChildrenTab />
     }
@@ -59,7 +58,7 @@
         <ConnectMemberTab MemberKey="__myKey" CanPick="__isLead" OnChanged="OnTeamChanged" />
     }
     </div>
-    <aside><RoleSidePanel @key="PanelKey" Kind="@(__isLead && __showLeadTab && __tab is 0 or 2 or 3 ? "connect-lead" : "connect-team")" ServiceDate="@__leadDate" MemberKey="@__teamMember" /></aside>
+    <aside><RoleSidePanel @key="PanelKey" Kind="@(LeadView ? "connect-lead" : "connect-team")" ServiceDate="@__leadDate" MemberKey="@__teamMember" /></aside>
     </div>
 }
 </div>
@@ -70,7 +69,13 @@
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
 
     private bool __ready;
-    private bool __isLead, __showLeadTab, __showTeamTab;
+    private bool __isLead, __showLeadTab, __showAllTab, __showChildTab, __showTeamTab;
+
+    /// <summary>How many tabs this role was given (the tab bar shows only when there is more than one).</summary>
+    private int TabCount => (__showLeadTab ? 1 : 0) + (__showAllTab ? 1 : 0) + (__showChildTab ? 1 : 0) + (__showTeamTab ? 1 : 0);
+
+    /// <summary>True when a lead-side tab (Team lead, All visitors or Children) is on screen, so the lead summary shows beside it.</summary>
+    private bool LeadView => __isLead && ((__tab == 0 && __showLeadTab) || (__tab == 2 && __showAllTab) || (__tab == 3 && __showChildTab));
     private Guid? __myKey;
     private int __tab;
     private int __panelKey;
@@ -100,7 +105,9 @@
         __isLead = user is not null && !user.OwnOnly(PageKeys.Connect);
         __showLeadTab = user?.CanTab(PageKeys.Connect, "Team lead") ?? false;
         __showTeamTab = user?.CanTab(PageKeys.Connect, "My team members") ?? false;
-        __tab = __showLeadTab ? 0 : 1;
+        __showAllTab = user?.CanTab(PageKeys.Connect, "All visitors") ?? false;
+        __showChildTab = user?.CanTab(PageKeys.Connect, "Children") ?? false;
+        __tab = __showLeadTab ? 0 : __showAllTab ? 2 : __showChildTab ? 3 : 1;
         __myKey = Guid.TryParse(user?.FindFirstValue(AppClaims.MemberKey), out var key) ? key : null;
         __teamMember = __myKey;
         __ready = true;

@@ -14,6 +14,7 @@ public class PeriodReportBuilder(
     IServiceRepository serviceRepo,
     IVisitorRepository visitorRepo,
     IVisitorAttendanceRepository visitorAttendanceRepo,
+    IVisitorNoteRepository visitorNoteRepo,
     IMemberRepository memberRepo,
     IMemberAttendanceRepository memberAttendanceRepo,
     IVisitingAttendanceRepository visitingAttendanceRepo,
@@ -33,6 +34,7 @@ public class PeriodReportBuilder(
     private readonly IServiceRepository __serviceRepo = serviceRepo;
     private readonly IVisitorRepository __visitorRepo = visitorRepo;
     private readonly IVisitorAttendanceRepository __visitorAttendanceRepo = visitorAttendanceRepo;
+    private readonly IVisitorNoteRepository __visitorNoteRepo = visitorNoteRepo;
     private readonly IMemberRepository __memberRepo = memberRepo;
     private readonly IMemberAttendanceRepository __memberAttendanceRepo = memberAttendanceRepo;
     private readonly IVisitingAttendanceRepository __visitingAttendanceRepo = visitingAttendanceRepo;
@@ -210,6 +212,9 @@ public class PeriodReportBuilder(
         r.AltarReasons = FixedLists.AltarReasons
             .Select(reason => (reason, latest.Count(a => string.Equals(a.fstrAltarReason, reason, StringComparison.OrdinalIgnoreCase) || (reason == "Membership" && FixedLists.IsMembershipReason(a.fstrAltarReason)))))
             .ToList();
+
+        // Visitors removed inside the period (counted by the day they were removed, and not in the totals above)
+        r.RemovedVisitors = (await RemovedVisitorFinder.FindAsync(__visitorRepo, __visitorNoteRepo, ct)).Where(x => x.RemovedOn >= from && x.RemovedOn <= to).ToList();
 
         // Membership progress is counted by the date each step happened, for everyone (partners are supporters, so they are left out)
         static string PathOf(VisitorModel v) => string.IsNullOrWhiteSpace(v.fstrPath) ? "New believer" : v.fstrPath;

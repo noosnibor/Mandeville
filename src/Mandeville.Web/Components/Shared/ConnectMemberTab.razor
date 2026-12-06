@@ -56,8 +56,8 @@ else
                     <div class="vcard-head">
                         <div class="ucard-avatar" style="background:@AvatarStyle.Colour(person.flngKey)">@AvatarStyle.Initials(person.fstrFirstname, person.fstrLastname)</div>
                         <div class="ucard-text">
-                            <b>@person.FullName</b>
-                            <small>@(string.IsNullOrWhiteSpace(person.fstrPhoneNumber) ? "No phone" : person.fstrPhoneNumber)</small>
+                            <b>@person.FullName@if (!string.IsNullOrWhiteSpace(person.fstrGender)) { <span class="cv-g @GenderClass(person.fstrGender)">@person.fstrGender</span> }</b>
+                            <small>@(string.IsNullOrWhiteSpace(person.fstrPhoneNumber) ? "No phone" : person.fstrPhoneNumber)@VisitsText(person)</small>
                         </div>
                         <span class="inc-path @(IsMembership(person) ? "join" : "new")">@(__reasons.GetValueOrDefault(person.flngKey) ?? "Visitor")</span>
                     </div>
@@ -87,6 +87,7 @@ else
                         {
                             <button class="acc" @onclick="() => AddToIncomingAsync(person)">Add to incoming</button>
                         }
+                        <button type="button" class="rv-btn" aria-label="Remove @person.FullName" title="Remove this visitor" @onclick="() => __removing = person"><Icon Name="trash" Size="18" Stroke="1.6" /></button>
                     </div>
                 }
             </div>
@@ -100,6 +101,12 @@ else
             <p>Nobody is assigned to this team member yet.</p>
         </div>
     }
+}
+
+@* ---------- Remove a visitor (reason and note required) ---------- *@
+@if (__removing is not null)
+{
+    <RemoveVisitorDialog Visitor="__removing" OnClose="() => __removing = null" OnRemoved="OnRemovedAsync" />
 }
 
 @* ---------- Text message ---------- *@
@@ -194,6 +201,9 @@ else
     private VisitorModel? __open;
     private List<VisitorNoteModel> __notes = [];
     private Dictionary<Guid, string> __reasons = [];
+    /// <summary>How many services each person has attended, and the date of the latest one (shown under the phone number).</summary>
+    private Dictionary<Guid, (int Count, DateTime? Last)> __visits = [];
+    private VisitorModel? __removing;
     private VisitorAttendanceModel? __reasonVisit;
     private string __editReason = string.Empty;
     private string? __newNote;
@@ -276,17 +286,40 @@ else
 
         // The latest altar reason for each person (Member is the old name of Membership).
         __reasons = [];
+        __visits = [];
         __methods = [];
         foreach (var v in __mine)
         {
             await LoadMethodAsync(v);
 
             var visits = await AttendanceRepo.SelectVisitorAttendance(visitorKey: v.flngKey, cancellationToken: __cts.Token);
+            __visits[v.flngKey] = (visits.Count, visits.Count == 0 ? null : visits.Max(a => a.fdtmServiceDate));
             var reason = visits.Where(a => !string.IsNullOrWhiteSpace(a.fstrAltarReason))
                                .OrderByDescending(a => a.fdtmServiceDate).Select(a => a.fstrAltarReason).FirstOrDefault();
             if (reason is not null) __reasons[v.flngKey] = FixedLists.IsMembershipReason(reason) ? "Membership" : reason;
             else if (!string.IsNullOrWhiteSpace(v.fstrReferralReason)) __reasons[v.flngKey] = FixedLists.IsMembershipReason(v.fstrReferralReason) ? "Membership" : v.fstrReferralReason; // referred by Member care
         }
+    }
+
+    #endregion
+
+    #region Visits and removal
+
+    private static string GenderClass(string? gender) => string.Equals(gender, "Male", StringComparison.OrdinalIgnoreCase) ? "m" : string.Equals(gender, "Female", StringComparison.OrdinalIgnoreCase) ? "f" : "";
+
+    /// <summary>" · 1 visit · last 6 Dec" for the line under the phone number.</summary>
+    private string VisitsText(VisitorModel v)
+    {
+        if (!__visits.TryGetValue(v.flngKey, out var x)) return string.Empty;
+        return $" · {x.Count} visit{(x.Count == 1 ? "" : "s")}" + (x.Last.HasValue ? " · last " + x.Last.Value.ToString("d MMM") : "");
+    }
+
+    private async Task OnRemovedAsync()
+    {
+        var name = __removing?.FullName;
+        __removing = null;
+        await LoadAsync();
+        __toast = new() { ToastType = ToastTypeModel.Success, Message = $"{name} was removed" };
     }
 
     #endregion
