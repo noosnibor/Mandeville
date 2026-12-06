@@ -20,4 +20,10 @@ public static class ContactLinks
     public static string? Sms(string? phone) => Dialable(phone) is { Length: > 0 } n ? "sms:" + n : null;
 
     public static string? WhatsApp(string? phone) => International(phone) is { } n ? "https://wa.me/" + n : null;
+
+    /// <summary>WhatsApp chat with the message ready to send.</summary>
+    public static string? WhatsApp(string? phone, string message) => International(phone) is { } n ? "https://wa.me/" + n + "?text=" + Uri.EscapeDataString(message) : null;
+
+    /// <summary>Text message (SMS) with the message ready to send. "?&amp;body=" works on both iPhone and Android.</summary>
+    public static string? Sms(string? phone, string message) => International(phone) is { } n ? "sms:+" + n + "?&body=" + Uri.EscapeDataString(message) : null;
 }

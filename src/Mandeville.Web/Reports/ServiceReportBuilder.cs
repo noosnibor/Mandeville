@@ -13,6 +13,7 @@ public class ServiceReportBuilder(
     IMemberRepository memberRepo,
     IMemberAttendanceRepository memberAttendanceRepo,
     IVisitingAttendanceRepository visitingAttendanceRepo,
+    IChildAttendanceRepository childAttendanceRepo,
     IPastoralAssignmentRepository assignmentRepo,
     IPastoralContactRepository contactRepo,
     IFinanceRepository financeRepo,
@@ -32,6 +33,7 @@ public class ServiceReportBuilder(
     private readonly IMemberRepository __memberRepo = memberRepo;
     private readonly IMemberAttendanceRepository __memberAttendanceRepo = memberAttendanceRepo;
     private readonly IVisitingAttendanceRepository __visitingAttendanceRepo = visitingAttendanceRepo;
+    private readonly IChildAttendanceRepository __childAttendanceRepo = childAttendanceRepo;
     private readonly IPastoralAssignmentRepository __assignmentRepo = assignmentRepo;
     private readonly IPastoralContactRepository __contactRepo = contactRepo;
     private readonly IFinanceRepository __financeRepo = financeRepo;
@@ -152,7 +154,7 @@ public class ServiceReportBuilder(
         r.MembersPresent = attendance.Where(a => a.flngServiceKey == service.flngKey && activeKeys.Contains(a.flngMemberKey)).Select(a => a.flngMemberKey).Distinct().Count();
         r.PresentPercent = r.ActiveMembers == 0 ? 0 : Math.Min(100, (int)Math.Round(100.0 * r.MembersPresent / r.ActiveMembers));
 
-        // Visiting members (other branches) are counted separately so member percentages stay member-only
+        // Other branch members are counted separately so member percentages stay member-only
         var visiting = await __visitingAttendanceRepo.SelectVisitingAttendance(service.flngKey, true, ct);
         r.VisitingMembers = visiting.Select(v => v.flngVisitingMemberKey).Distinct().Count();
         r.VisitingByBranch = visiting
@@ -160,6 +162,11 @@ public class ServiceReportBuilder(
             .Select(g => new KeyValuePair<string, int>(g.Key, g.Select(x => x.flngVisitingMemberKey).Distinct().Count()))
             .OrderByDescending(k => k.Value).ThenBy(k => k.Key)
             .ToList();
+
+        // Children: numbers only on the report, never names
+        var children = await __childAttendanceRepo.SelectChildAttendance(service.flngKey, true, ct);
+        r.MemberChildren = children.Where(c => c.IsMembersChild).Select(c => c.flngChildKey).Distinct().Count();
+        r.VisitingChildren = children.Where(c => !c.IsMembersChild).Select(c => c.flngChildKey).Distinct().Count();
 
         // Not seen for 3+ weeks, counted as at the service date (skipped until check-ins exist)
         var cutoff = date.AddDays(-21);

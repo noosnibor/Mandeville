@@ -61,7 +61,9 @@ public class PeriodRow
     public int Visitors { get; set; }
     public int Visiting { get; set; }
     public int Altar { get; set; }
-    public int Total => Members + Visitors + Visiting;
+    /// <summary>Members' children and visiting children together.</summary>
+    public int Children { get; set; }
+    public int Total => Members + Visitors + Visiting + Children;
 }
 
 /// <summary>Everything printed on one period report. Numbers only: no names and no care notes.</summary>
@@ -91,7 +93,11 @@ public class PeriodReport
     public int VisitorVisits { get; set; }
     public int VisitingCheckIns { get; set; }
     public int AltarTotal { get; set; }
-    public int TotalAttendance => MemberCheckIns + VisitorVisits + VisitingCheckIns;
+    public int MemberChildCheckIns { get; set; }
+    public int VisitingChildCheckIns { get; set; }
+    public int ChildCheckIns => MemberChildCheckIns + VisitingChildCheckIns;
+    public int TotalAttendance => MemberCheckIns + VisitorVisits + VisitingCheckIns + ChildCheckIns;
+    public int AvgChildren => Services == 0 ? 0 : (int)Math.Round((double)ChildCheckIns / Services);
     public int AvgMembers => Services == 0 ? 0 : (int)Math.Round((double)MemberCheckIns / Services);
     public int AvgVisitors => Services == 0 ? 0 : (int)Math.Round((double)VisitorVisits / Services);
     public int AvgVisiting => Services == 0 ? 0 : (int)Math.Round((double)VisitingCheckIns / Services);
@@ -126,12 +132,14 @@ public class PeriodReport
 
     #endregion
 
-    #region Care and visiting members
+    #region Care, other branch members and children
 
     public int CareContacts { get; set; }
     public int MembersContacted { get; set; }
     public int FlagsRaised { get; set; }
     public int DifferentVisitingMembers { get; set; }
+    public int DifferentMemberChildren { get; set; }
+    public int DifferentVisitingChildren { get; set; }
     public List<KeyValuePair<string, int>> VisitingByBranch { get; set; } = [];
 
     #endregion

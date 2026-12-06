@@ -76,6 +76,8 @@ builder.Services.AddScoped<Mandeville.Web.Dashboards.RoleStatsService>();
 builder.Services.AddScoped<Mandeville.Web.Dashboards.FollowUpBadge>();
 builder.Services.AddScoped<IMemberAttendanceRepository, MemberAttendanceRepository>();
 builder.Services.AddScoped<IVisitingAttendanceRepository, VisitingAttendanceRepository>();
+builder.Services.AddScoped<IChildAttendanceRepository, ChildAttendanceRepository>();
+builder.Services.AddScoped<IVisitorDoNotContactRepository, VisitorDoNotContactRepository>();
 builder.Services.AddScoped<IAppUserRepository, AppUserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IPastoralAssignmentRepository, PastoralAssignmentRepository>();

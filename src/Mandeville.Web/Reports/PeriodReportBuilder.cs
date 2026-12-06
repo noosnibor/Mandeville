@@ -17,6 +17,7 @@ public class PeriodReportBuilder(
     IMemberRepository memberRepo,
     IMemberAttendanceRepository memberAttendanceRepo,
     IVisitingAttendanceRepository visitingAttendanceRepo,
+    IChildAttendanceRepository childAttendanceRepo,
     IPastoralContactRepository contactRepo,
     IFinanceRepository financeRepo,
     IPaymentTypeRepository paymentTypeRepo,
@@ -35,6 +36,7 @@ public class PeriodReportBuilder(
     private readonly IMemberRepository __memberRepo = memberRepo;
     private readonly IMemberAttendanceRepository __memberAttendanceRepo = memberAttendanceRepo;
     private readonly IVisitingAttendanceRepository __visitingAttendanceRepo = visitingAttendanceRepo;
+    private readonly IChildAttendanceRepository __childAttendanceRepo = childAttendanceRepo;
     private readonly IPastoralContactRepository __contactRepo = contactRepo;
     private readonly IFinanceRepository __financeRepo = financeRepo;
     private readonly IPaymentTypeRepository __paymentTypeRepo = paymentTypeRepo;
@@ -75,7 +77,7 @@ public class PeriodReportBuilder(
 
     #region Attendance
 
-    private sealed record ServiceCount(ServiceModel Service, int Members, int Visiting, int Visitors, int Altar);
+    private sealed record ServiceCount(ServiceModel Service, int Members, int Visiting, int Visitors, int Altar, int MemberChildren, int VisitingChildren);
 
     /// <summary>Fills the attendance numbers and returns the visitor attendance inside the period for the visitor section.</summary>
     private async Task<List<VisitorAttendanceModel>> AddAttendanceAsync(PeriodReport r, List<ServiceModel> services, List<MemberModel> members, CancellationToken ct)
@@ -87,6 +89,8 @@ public class PeriodReportBuilder(
         var memberAttendance = (await __memberAttendanceRepo.SelectMemberAttendance(active: true, cancellationToken: ct))
             .Where(a => keys.Contains(a.flngServiceKey) && activeMembers.Contains(a.flngMemberKey)).ToList();
         var visiting = (await __visitingAttendanceRepo.SelectVisitingAttendance(active: true, cancellationToken: ct))
+            .Where(a => keys.Contains(a.flngServiceKey)).ToList();
+        var children = (await __childAttendanceRepo.SelectChildAttendance(active: true, cancellationToken: ct))
             .Where(a => keys.Contains(a.flngServiceKey)).ToList();
 
         // Visitor attendance is saved by date, so a date with two services is counted once (on the first service)
@@ -107,13 +111,19 @@ public class PeriodReportBuilder(
                 memberAttendance.Where(a => a.flngServiceKey == s.flngKey).Select(a => a.flngMemberKey).Distinct().Count(),
                 visiting.Where(a => a.flngServiceKey == s.flngKey).Select(a => a.flngVisitingMemberKey).Distinct().Count(),
                 onDay.Select(a => a.flngVisitorKey).Distinct().Count(),
-                onDay.Where(a => !string.IsNullOrWhiteSpace(a.fstrAltarReason)).Select(a => a.flngVisitorKey).Distinct().Count()));
+                onDay.Where(a => !string.IsNullOrWhiteSpace(a.fstrAltarReason)).Select(a => a.flngVisitorKey).Distinct().Count(),
+                children.Where(a => a.flngServiceKey == s.flngKey && a.IsMembersChild).Select(a => a.flngChildKey).Distinct().Count(),
+                children.Where(a => a.flngServiceKey == s.flngKey && !a.IsMembersChild).Select(a => a.flngChildKey).Distinct().Count()));
         }
 
         r.MemberCheckIns = counts.Sum(c => c.Members);
         r.VisitingCheckIns = counts.Sum(c => c.Visiting);
         r.VisitorVisits = counts.Sum(c => c.Visitors);
         r.AltarTotal = counts.Sum(c => c.Altar);
+        r.MemberChildCheckIns = counts.Sum(c => c.MemberChildren);
+        r.VisitingChildCheckIns = counts.Sum(c => c.VisitingChildren);
+        r.DifferentMemberChildren = children.Where(a => a.IsMembersChild).Select(a => a.flngChildKey).Distinct().Count();
+        r.DifferentVisitingChildren = children.Where(a => !a.IsMembersChild).Select(a => a.flngChildKey).Distinct().Count();
         r.DifferentMembersPresent = memberAttendance.Select(a => a.flngMemberKey).Distinct().Count();
         r.DifferentVisitingMembers = visiting.Select(a => a.flngVisitingMemberKey).Distinct().Count();
         r.VisitingByBranch = visiting
@@ -139,6 +149,7 @@ public class PeriodReportBuilder(
                 Members = c.Members,
                 Visitors = c.Visitors,
                 Visiting = c.Visiting,
+                Children = c.MemberChildren + c.VisitingChildren,
                 Altar = c.Altar
             }).ToList();
         }
@@ -155,6 +166,7 @@ public class PeriodReportBuilder(
                     Members = g.Sum(c => c.Members),
                     Visitors = g.Sum(c => c.Visitors),
                     Visiting = g.Sum(c => c.Visiting),
+                    Children = g.Sum(c => c.MemberChildren + c.VisitingChildren),
                     Altar = g.Sum(c => c.Altar)
                 }).ToList();
         }

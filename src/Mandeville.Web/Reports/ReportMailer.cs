@@ -37,7 +37,10 @@ public class ReportMailer(IConfiguration configuration, ILogger<ReportMailer> lo
             $"Good day,\n\nPlease find attached the service report for {report.ServiceName} on {report.ServiceDate:dddd d MMMM yyyy}.\n\n" +
             $"Visitors: {report.VisitorsAttended} ({report.WentToAltar} went to the altar)\n" +
             $"Members present: {report.MembersPresent} of {report.ActiveMembers} active ({report.PresentPercent}%)\n" +
-            $"Visiting members: {report.VisitingMembers} (total in the service: {report.TotalInService})\n" +
+            $"Other Branch Members: {report.VisitingMembers}\n" +
+            $"Members' children: {report.MemberChildren}\n" +
+            $"Visiting children: {report.VisitingChildren}\n" +
+            $"Total in the service: {report.TotalInService}\n" +
             $"Collected this month so far: ${report.TotalCollected:N2}\n\n{report.GroupName}";
         return SendCoreAsync(report.GroupName, subject, body, report.FileName, pdf, recipients, cancellationToken);
     }
@@ -51,6 +54,9 @@ public class ReportMailer(IConfiguration configuration, ILogger<ReportMailer> lo
             $"Services held: {report.Services}\n" +
             $"Average members present: {report.AvgMembers}\n" +
             $"Visitor visits: {report.VisitorVisits} ({report.FirstTimeVisitors} first-time)\n" +
+            $"Other Branch Member attendances: {report.VisitingCheckIns}\n" +
+            $"Members' children attendances: {report.MemberChildCheckIns}\n" +
+            $"Visiting children attendances: {report.VisitingChildCheckIns}\n" +
             $"Expenses: ${report.Expenses:N2}\n\n{report.GroupName}";
         return SendCoreAsync(report.GroupName, subject, body, report.FileName, pdf, recipients, cancellationToken);
     }

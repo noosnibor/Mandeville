@@ -111,14 +111,16 @@ public static class PeriodReportPdf
                         {
                             c.Item().Element(x => Line_(x, "Different members present", r.DifferentMembersPresent.ToString()));
                             c.Item().Element(x => Line_(x, "Care contacts made", r.CareContacts.ToString()));
+                            c.Item().Element(x => Line_(x, "Members' children: different / attendances", $"{r.DifferentMemberChildren} / {r.MemberChildCheckIns}"));
+                            c.Item().Element(x => Line_(x, "Visiting children: different / attendances", $"{r.DifferentVisitingChildren} / {r.VisitingChildCheckIns}"));
                             c.Item().Element(x => Line_(x, "Members contacted", r.MembersContacted.ToString()));
                         });
                         row.RelativeItem().PaddingLeft(12).Column(c =>
                         {
                             c.Item().Element(x => Line_(x, "Flagged for the Minister", r.FlagsRaised.ToString()));
-                            c.Item().Element(x => Line_(x, "Visiting members (all branches)", r.DifferentVisitingMembers.ToString()));
+                            c.Item().Element(x => Line_(x, "Other Branch Members (all branches)", r.DifferentVisitingMembers.ToString()));
                             foreach (var b in r.VisitingByBranch)
-                                c.Item().Element(x => Line_(x, $"Visiting from {b.Key}", b.Value.ToString()));
+                                c.Item().Element(x => Line_(x, $"  From {b.Key}", b.Value.ToString()));
                         });
                     });
 
@@ -188,28 +190,28 @@ public static class PeriodReportPdf
             table.ColumnsDefinition(cols =>
             {
                 cols.RelativeColumn(3);
-                for (var i = 0; i < 5; i++) cols.RelativeColumn(1);
+                for (var i = 0; i < 6; i++) cols.RelativeColumn(1);
             });
 
             table.Header(h =>
             {
                 h.Cell().Element(x => HeadCell(x, r.RowsAreMonths ? "Month (totals)" : "Service", true));
-                foreach (var t in new[] { "Members", "Visitors", "Visiting", "Total", "Altar" }) h.Cell().Element(x => HeadCell(x, t, false));
+                foreach (var t in new[] { "Members", "Visitors", "Other Branch", "Children", "Total", "Altar" }) h.Cell().Element(x => HeadCell(x, t, false));
             });
 
             foreach (var row in r.Rows)
             {
                 table.Cell().Element(x => LabelCell(x, row));
-                foreach (var v in new[] { row.Members, row.Visitors, row.Visiting, row.Total, row.Altar })
+                foreach (var v in new[] { row.Members, row.Visitors, row.Visiting, row.Children, row.Total, row.Altar })
                     table.Cell().Element(x => BodyCell(x, v.ToString()));
             }
 
             table.Cell().Element(x => FootCell(x, "Total", true));
-            foreach (var v in new[] { r.MemberCheckIns, r.VisitorVisits, r.VisitingCheckIns, r.TotalAttendance, r.AltarTotal })
+            foreach (var v in new[] { r.MemberCheckIns, r.VisitorVisits, r.VisitingCheckIns, r.ChildCheckIns, r.TotalAttendance, r.AltarTotal })
                 table.Cell().Element(x => FootCell(x, v.ToString(), false));
 
             table.Cell().Element(x => FootCell(x, "Average per service", true));
-            foreach (var v in new[] { r.AvgMembers, r.AvgVisitors, r.AvgVisiting, r.AvgTotal })
+            foreach (var v in new[] { r.AvgMembers, r.AvgVisitors, r.AvgVisiting, r.AvgChildren, r.AvgTotal })
                 table.Cell().Element(x => FootCell(x, v.ToString(), false));
             table.Cell().Element(x => FootCell(x, "", false));
         });

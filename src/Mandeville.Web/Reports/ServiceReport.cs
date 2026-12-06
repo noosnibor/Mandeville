@@ -68,7 +68,11 @@ public class ServiceReport
 
     /// <summary>Members from other branches who attended (not part of the member list or the percentage).</summary>
     public int VisitingMembers { get; set; }
-    public int TotalInService => MembersPresent + VisitingMembers;
+
+    /// <summary>Children present, counted separately from adults (never part of the member percentage).</summary>
+    public int MemberChildren { get; set; }
+    public int VisitingChildren { get; set; }
+    public int TotalInService => MembersPresent + VisitingMembers + MemberChildren + VisitingChildren;
     public List<KeyValuePair<string, int>> VisitingByBranch { get; set; } = [];
     public int PresentPercent { get; set; }
     public int Connected { get; set; }

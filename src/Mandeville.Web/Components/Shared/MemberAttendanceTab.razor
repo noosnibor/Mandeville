@@ -5,6 +5,7 @@
 @inject IMemberAttendanceRepository AttendanceRepo
 @inject IMemberRepository MemberRepo
 @inject IVisitingAttendanceRepository VisitingRepo
+@inject IChildAttendanceRepository ChildRepo
 @inject IBranchRepository BranchRepo
 @inject NavigationManager Navigation
 @inject IConfiguration Configuration
@@ -82,14 +83,16 @@
                     <div class="att-head-meta">
                         <span><Icon Name="calendar" Size="15" /> @__service.fdtmServiceDate.ToString("ddd dd MMM yyyy")</span>
                         @if (__service.ftimStartTime.HasValue) { <span><Icon Name="clock" Size="15" /> @(__service.ftimStartTime.Value.ToString("hh\\:mm"))</span> }
-                        <span class="att-m-present"><Icon Name="users" Size="15" /> @(__attendance.Count + __visiting.Count) present</span>
+                        <span class="att-m-present"><Icon Name="users" Size="15" /> @TotalPresent present@(__children.Count > 0 ? $" ({__children.Count} {(__children.Count == 1 ? "child" : "children")})" : "")</span>
                     </div>
                     <div class="hd-bar"><i style="width:@(LivePercent)%"></i></div>
                 </div>
                 @* Tablet and desktop only: headline numbers *@
                 <div class="hd-stats">
                     <div><b>@__attendance.Count<span> / @__members.Count</span></b><small>members present &middot; @LivePercent%</small></div>
-                    <div><b>@__visiting.Count</b><small>visiting</small></div>
+                    <div><b>@__visiting.Count</b><small>other branch</small></div>
+                    <div><b>@__children.Count</b><small>children</small></div>
+                    <div><b>@TotalPresent</b><small>total present</small></div>
                 </div>
                 @if (__service.fblnCheckInOpen)
                 {
@@ -101,13 +104,15 @@
                 }
             </div>
 
-            @* Phone only: switch between the members, the visiting members and the QR code *@
+            @* Switch between the groups of people. On a phone the QR code has a tab too; wider screens show it beside the list. *@
             <div class="att-seg" role="tablist">
-                <button role="tab" class="@(ShowQrTab || ShowVisitingTab ? "" : "on") @(ShowVisitingTab ? "" : "don")" @onclick='() => __attTab = "checked"'>Members &middot; @__attendance.Count</button>
-                <button role="tab" class="@(ShowVisitingTab ? "on" : "")" @onclick='() => __attTab = "visiting"'>Visiting &middot; @__visiting.Count</button>
+                <button role="tab" class="@(ShowQrTab || ShowOtherTab ? "" : "on") @(ShowOtherTab ? "" : "don")" @onclick='() => __attTab = "checked"'>Members &middot; @__attendance.Count</button>
+                <button role="tab" class="@(ShowVisitingTab ? "on" : "")" @onclick='() => __attTab = "visiting"'>Other Branch Members &middot; @__visiting.Count</button>
+                <button role="tab" class="@(ShowMemberChildTab ? "on" : "")" @onclick='() => __attTab = "mchild"'>Members&rsquo; Children &middot; @MemberChildren.Count</button>
+                <button role="tab" class="@(ShowVisitChildTab ? "on" : "")" @onclick='() => __attTab = "vchild"'>Visiting Children &middot; @VisitingChildren.Count</button>
                 @if (__service.fblnCheckInOpen)
                 {
-                    <button role="tab" class="@(ShowQrTab ? "on" : "")" @onclick='() => __attTab = "qr"'>QR code</button>
+                    <button role="tab" class="seg-qr @(ShowQrTab ? "on" : "")" @onclick='() => __attTab = "qr"'>QR code</button>
                 }
             </div>
 
@@ -143,7 +148,7 @@
             }
 
             @* ---------- Checked in people as cards ---------- *@
-            <div class="card att-checkedcard @(ShowQrTab || ShowVisitingTab ? "att-hide" : "") @(ShowVisitingTab ? "att-vis" : "")">
+            <div class="card att-checkedcard @(ShowQrTab || ShowOtherTab ? "att-hide" : "") @(ShowOtherTab ? "att-vis" : "")">
                 <h2><span class="h2-ico"><Icon Name="users" Size="20" Stroke="1.6" /></span>Checked in @if (__service.fblnCheckInOpen) { <span class="live-badge">Live</span> } else { <span class="pill-ok">@__attendance.Count present</span> }</h2>
 
                 <div class="live-count">
@@ -179,20 +184,20 @@
                 }
             </div>
 
-            @* ---------- Visiting members: WAFIF members from other branches (not on the member list) ---------- *@
+            @* ---------- Other branch members: WAFIF members from other branches (not on the member list) ---------- *@
             <div class="card att-visitcard @(ShowVisitingTab ? "" : "att-hide")">
-                <h2><span class="h2-ico"><Icon Name="userplus" Size="20" Stroke="1.6" /></span>Visiting members <span class="pill-ok">@__visiting.Count</span></h2>
+                <h2><span class="h2-ico"><Icon Name="userplus" Size="20" Stroke="1.6" /></span>Other Branch Members <span class="pill-ok">@__visiting.Count</span></h2>
 
                 <div class="vis-tiles">
                     <div><b>@__attendance.Count</b><small>Members of @__members.Count active</small></div>
-                    <div class="v"><b>@__visiting.Count</b><small>Visiting from other branches</small></div>
+                    <div class="v"><b>@__visiting.Count</b><small>Other branch members</small></div>
                 </div>
 
-                <button class="btn-record vis-add" @onclick="OpenVisitSheetAsync"><Icon Name="plus" Size="18" Stroke="2" />Add visiting member</button>
+                <button class="btn-record vis-add" @onclick="OpenVisitSheetAsync"><Icon Name="plus" Size="18" Stroke="2" />Add other branch member</button>
 
                 @if (__visiting.Count > 0)
                 {
-                    <div class="vis-label">Visiting today</div>
+                    <div class="vis-label">Other branch members today</div>
                     @foreach (var v in __visiting)
                     {
                         var visit = v;
@@ -208,8 +213,93 @@
                 {
                     <div class="att-empty">
                         <span class="att-empty-ico"><Icon Name="userplus" Size="34" Stroke="1.4" /></span>
-                        <b>No visiting members yet</b>
+                        <b>No other branch members yet</b>
                         <p>Add a WAFIF member from another branch. Next time they can check in by QR.</p>
+                    </div>
+                }
+            </div>
+
+            @* ---------- Members' children: added once, then marked present with one tap ---------- *@
+            <div class="card att-visitcard att-kidcard @(ShowMemberChildTab ? "" : "att-hide")">
+                <h2><span class="h2-ico"><Icon Name="users" Size="20" Stroke="1.6" /></span>Members&rsquo; Children <span class="pill-ok">@MemberChildren.Count</span></h2>
+
+                <button class="btn-record vis-add" @onclick="OpenMemberChildSheet"><Icon Name="plus" Size="18" Stroke="2" />Add member&rsquo;s child</button>
+
+                @if (MemberChildren.Count > 0)
+                {
+                    <div class="vis-label">Present today &middot; @MemberChildren.Count</div>
+                    @foreach (var c in MemberChildren)
+                    {
+                        var present = c;
+                        <div class="ucard" @key="present.flngKey">
+                            <div class="ucard-avatar" style="background:@AvatarStyle.Colour(present.flngChildKey)">@AvatarStyle.Initials(present.fstrFirstname, present.fstrLastname)</div>
+                            <div class="ucard-text"><b>@present.FullName</b><small>@present.fdtmCheckedInAt.ToString("HH:mm")@AgeText(present.AgeOn(__service.fdtmServiceDate)) &middot; Parent: @(present.fstrParentName ?? "not found")</small></div>
+                            <button class="ucard-remove" title="Remove" aria-label="Remove @present.FullName" @onclick="() => RemoveChildAsync(present)">&#10005;</button>
+                        </div>
+                    }
+                }
+
+                @if (NotMarked.Count > 0)
+                {
+                    <div class="vis-label kid-next">Not marked yet</div>
+                    <label class="kid-search">
+                        <Icon Name="search" Size="17" Stroke="1.6" />
+                        <input type="text" placeholder="Search child or parent name…" aria-label="Search child or parent name" value="@__childSearch" @oninput='e => __childSearch = e.Value?.ToString() ?? string.Empty' />
+                    </label>
+                    @foreach (var c in NotMarkedMatches.Take(ChildListSize))
+                    {
+                        var waiting = c;
+                        <div class="ucard" @key="waiting.flngKey">
+                            <div class="ucard-avatar" style="background:@AvatarStyle.Colour(waiting.flngKey)">@AvatarStyle.Initials(waiting.fstrFirstname, waiting.fstrLastname)</div>
+                            <div class="ucard-text"><b>@waiting.FullName</b><small>@(waiting.AgeOn(__service.fdtmServiceDate) is { } age ? $"Age {age} · " : "")Parent: @(waiting.fstrParentName ?? "not found")</small></div>
+                            <button class="kid-mark" disabled="@__childBusy" @onclick="() => MarkChildAsync(waiting)">Mark present</button>
+                        </div>
+                    }
+                    @if (NotMarkedMatches.Count > ChildListSize)
+                    {
+                        <p class="hint kid-more">Showing @ChildListSize of @NotMarkedMatches.Count. Search to find the others.</p>
+                    }
+                    else if (NotMarkedMatches.Count == 0)
+                    {
+                        <p class="hint kid-more">No child or parent matches your search.</p>
+                    }
+                }
+                else if (MemberChildren.Count == 0)
+                {
+                    <div class="att-empty">
+                        <span class="att-empty-ico"><Icon Name="users" Size="34" Stroke="1.4" /></span>
+                        <b>No members&rsquo; children yet</b>
+                        <p>Add each child once. After that, just tap Mark present.</p>
+                    </div>
+                }
+            </div>
+
+            @* ---------- Visiting children: children who are not a member's child ---------- *@
+            <div class="card att-visitcard att-kidcard @(ShowVisitChildTab ? "" : "att-hide")">
+                <h2><span class="h2-ico"><Icon Name="userplus" Size="20" Stroke="1.6" /></span>Visiting Children <span class="pill-ok">@VisitingChildren.Count</span></h2>
+
+                <button class="btn-record vis-add" @onclick="OpenVisitChildSheetAsync"><Icon Name="plus" Size="18" Stroke="2" />Add visiting child</button>
+
+                @if (VisitingChildren.Count > 0)
+                {
+                    <div class="vis-label">Visiting children today &middot; @VisitingChildren.Count</div>
+                    @foreach (var c in VisitingChildren)
+                    {
+                        var present = c;
+                        <div class="ucard" @key="present.flngKey">
+                            <div class="ucard-avatar" style="background:@AvatarStyle.Colour(present.flngChildKey)">@AvatarStyle.Initials(present.fstrFirstname, present.fstrLastname)</div>
+                            <div class="ucard-text"><b>@present.FullName</b><small>@present.fdtmCheckedInAt.ToString("HH:mm")@AgeText(present.AgeOn(__service.fdtmServiceDate)) &middot; Came with: @present.fstrGuardianName &middot; @present.fstrGuardianPhone</small></div>
+                            <span class="vis-branch">@(string.IsNullOrWhiteSpace(present.fstrBranch) ? "Guest" : present.fstrBranch)</span>
+                            <button class="ucard-remove" title="Remove" aria-label="Remove @present.FullName" @onclick="() => RemoveChildAsync(present)">&#10005;</button>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="att-empty">
+                        <span class="att-empty-ico"><Icon Name="userplus" Size="34" Stroke="1.4" /></span>
+                        <b>No visiting children yet</b>
+                        <p>Add a child who is not a member&rsquo;s child, with the adult they came with.</p>
                     </div>
                 }
             </div>
@@ -219,7 +309,7 @@
 
 @if (__visitOpen)
 {
-    <Modal Title="Add visiting member" Subtitle="For WAFIF members from another branch. They are not added to your member list." Icon="userplus" CssClass="mem-edit vis-sheet" OnClose="() => __visitOpen = false">
+    <Modal Title="Add other branch member" Subtitle="For WAFIF members from another branch. They are not added to your member list." Icon="userplus" CssClass="mem-edit vis-sheet" OnClose="() => __visitOpen = false">
         <ChildContent>
             @if (KnownToShow.Any())
             {
@@ -260,6 +350,99 @@
     </Modal>
 }
 
+@if (__memberChildOpen)
+{
+    <Modal Title="Add member’s child" Subtitle="Add once. After that, just tap Mark present." Icon="userplus" CssClass="mem-edit vis-sheet" OnClose="() => __memberChildOpen = false">
+        <ChildContent>
+            <div class="form-grid">
+                <div class="field"><label for="mc-first">First name</label><input id="mc-first" type="text" maxlength="50" @bind="__cFirst" /></div>
+                <div class="field"><label for="mc-last">Last name</label><input id="mc-last" type="text" maxlength="50" @bind="__cLast" /></div>
+                <div class="field"><label for="mc-born">Date of birth</label><input id="mc-born" type="date" max="@AppClock.Today.ToString("yyyy-MM-dd")" @bind="__cBorn" /></div>
+                <div class="field">
+                    <label for="mc-gender">Gender</label>
+                    <select id="mc-gender" @bind="__cGender">
+                        <option value="">Choose</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                    </select>
+                </div>
+            </div>
+            <div class="field">
+                <label for="mc-parent">Parent or guardian (member)</label>
+                @if (SelectedParent is { } parent)
+                {
+                    <div class="kid-picked"><b>@parent.FullName</b><button type="button" @onclick="ClearParent">Change</button></div>
+                }
+                else
+                {
+                    <input id="mc-parent" type="text" autocomplete="off" placeholder="Search members…" value="@__parentSearch" @oninput='e => __parentSearch = e.Value?.ToString() ?? string.Empty' />
+                    @if (!string.IsNullOrWhiteSpace(__parentSearch))
+                    {
+                        <div class="kid-options">
+                            @foreach (var m in ParentMatches)
+                            {
+                                var option = m;
+                                <button type="button" @key="option.flngKey" @onclick="() => __cParent = option.flngKey">@option.FullName</button>
+                            }
+                            @if (!ParentMatches.Any()) { <p class="hint">No active member has that name.</p> }
+                        </div>
+                    }
+                }
+            </div>
+        </ChildContent>
+        <Footer>
+            <button class="btn btn-primary btn-sm" disabled="@__childBusy" @onclick="SaveMemberChildAsync">Mark Present</button>
+            <button class="btn btn-sm" @onclick="() => __memberChildOpen = false">Cancel</button>
+        </Footer>
+    </Modal>
+}
+
+@if (__visitChildOpen)
+{
+    <Modal Title="Add visiting child" Subtitle="For children who are not a member’s child." Icon="userplus" CssClass="mem-edit vis-sheet" OnClose="() => __visitChildOpen = false">
+        <ChildContent>
+            @if (KnownChildrenToShow.Any())
+            {
+                <div class="modal-sec">Been here before</div>
+                <div class="vis-known">
+                    @foreach (var k in KnownChildrenToShow)
+                    {
+                        var known = k;
+                        <button type="button" class="vis-chip" @key="known.flngKey" @onclick="() => PickKnownChild(known)"><b>@known.FullName</b><small>With @known.fstrGuardianName</small></button>
+                    }
+                </div>
+            }
+
+            <div class="form-grid">
+                <div class="field"><label for="vc-first">First name</label><input id="vc-first" type="text" maxlength="50" @bind="__cFirst" /></div>
+                <div class="field"><label for="vc-last">Last name</label><input id="vc-last" type="text" maxlength="50" @bind="__cLast" /></div>
+                <div class="field"><label for="vc-age">Age</label><input id="vc-age" type="number" inputmode="numeric" min="0" max="@MaxChildAge" @bind="__cAge" /></div>
+                <div class="field">
+                    <label for="vc-gender">Gender</label>
+                    <select id="vc-gender" @bind="__cGender">
+                        <option value="">Choose</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                    </select>
+                </div>
+            </div>
+            <div class="field"><label for="vc-adult">Came with (adult&rsquo;s name)</label><input id="vc-adult" type="text" maxlength="100" @bind="__cGuardian" /></div>
+            <div class="field"><label for="vc-phone">Adult&rsquo;s phone number</label><input id="vc-phone" type="tel" maxlength="30" @bind="__cPhone" /></div>
+            <div class="field">
+                <label for="vc-from">From</label>
+                <select id="vc-from" @bind="__cBranch">
+                    <option value="">Guest</option>
+                    @foreach (var b in ChildBranchChoices) { <option value="@b">@b</option> }
+                </select>
+            </div>
+        </ChildContent>
+        <Footer>
+            <button class="btn btn-primary btn-sm" disabled="@__childBusy" @onclick="SaveVisitChildAsync">Mark Present</button>
+            <button class="btn btn-sm" @onclick="() => __visitChildOpen = false">Cancel</button>
+        </Footer>
+    </Modal>
+}
+
 @code {
     #region Private Fields
 
@@ -280,7 +463,7 @@
     private string __attTab = "checked";      // phone: "checked" (people) or "qr" (the code)
     private bool __copied;
 
-    // Visiting members (WAFIF members from other branches)
+    // Other branch members (WAFIF members visiting from other branches)
     private List<VisitingAttendanceModel> __visiting = [];
     private List<VisitingMemberModel> __known = [];
     private List<string> __branches = [];
@@ -291,8 +474,63 @@
     private bool __visitOpen, __visitBusy;
     private string __vTitle = string.Empty, __vFirst = string.Empty, __vLast = string.Empty, __vBranch = string.Empty;
 
-    /// <summary>True when the Visiting tab is chosen on a phone.</summary>
+    /// <summary>Which tab is chosen. "Other" means any tab whose list takes the place of the members list.</summary>
     private bool ShowVisitingTab => __attTab == "visiting";
+    private bool ShowMemberChildTab => __attTab == "mchild";
+    private bool ShowVisitChildTab => __attTab == "vchild";
+    private bool ShowOtherTab => ShowVisitingTab || ShowMemberChildTab || ShowVisitChildTab;
+
+    // Children (members' children and visiting children)
+    private const int ChildListSize = 8;
+    private const int MaxChildAge = 17;
+    private List<ChildAttendanceModel> __children = [];    // present at the chosen service
+    private List<ChildModel> __memberChildren = [];        // every member's child on record
+    private List<ChildModel> __visitingRegister = [];      // visiting children on record
+    private string __childSearch = string.Empty;
+    private bool __memberChildOpen, __visitChildOpen, __childBusy;
+
+    // The add forms (one is open at a time, so they share these)
+    private string __cFirst = string.Empty, __cLast = string.Empty, __cGender = string.Empty;
+    private string __cGuardian = string.Empty, __cPhone = string.Empty, __cBranch = string.Empty, __parentSearch = string.Empty;
+    private DateTime? __cBorn;
+    private int? __cAge;
+    private Guid? __cParent;
+    private ChildModel? __pickedChild;                     // a "Been here before" choice
+
+    private List<ChildAttendanceModel> MemberChildren => __children.Where(c => c.IsMembersChild).ToList();
+    private List<ChildAttendanceModel> VisitingChildren => __children.Where(c => !c.IsMembersChild).ToList();
+    private int TotalPresent => __attendance.Count + __visiting.Count + __children.Count;
+
+    /// <summary>Members' children on record who are not yet marked present at this service.</summary>
+    private List<ChildModel> NotMarked => __memberChildren.Where(k => !__children.Any(c => c.flngChildKey == k.flngKey)).ToList();
+
+    /// <summary>Those whose own name or parent's name matches the search box.</summary>
+    private List<ChildModel> NotMarkedMatches
+    {
+        get
+        {
+            var q = __childSearch.Trim();
+            return q.Length == 0
+                ? NotMarked
+                : NotMarked.Where(k => k.FullName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || (k.fstrParentName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+        }
+    }
+
+    /// <summary>Visiting children who came before (latest first) and are not yet marked present.</summary>
+    private IEnumerable<ChildModel> KnownChildrenToShow => __visitingRegister
+        .Where(k => !__children.Any(c => c.flngChildKey == k.flngKey))
+        .OrderByDescending(k => k.fdtmLastVisit)
+        .Take(8);
+
+    /// <summary>The active branches from Setup, plus the picked child's branch if it was since made inactive.</summary>
+    private IEnumerable<string> ChildBranchChoices =>
+        string.IsNullOrWhiteSpace(__cBranch) || __branches.Contains(__cBranch) ? __branches : __branches.Append(__cBranch);
+
+    private MemberModel? SelectedParent => __cParent is null ? null : __members.FirstOrDefault(m => m.flngKey == __cParent);
+
+    private IEnumerable<MemberModel> ParentMatches =>
+        __members.Where(m => m.FullName.Contains(__parentSearch.Trim(), StringComparison.OrdinalIgnoreCase)).Take(6);
 
     /// <summary>Known visiting members who are not already marked present at this service (the "Been here before" quick picks).</summary>
     private IEnumerable<VisitingMemberModel> KnownToShow => __known.Where(k => !__visiting.Any(v => v.flngVisitingMemberKey == k.flngKey)).Take(8);
@@ -315,6 +553,7 @@
         __members = await MemberRepo.SelectMember(membershipStatus: "Active", cancellationToken: __cts.Token);
         await LoadServicesAsync();
         await LoadCountsAsync();
+        await LoadMemberChildrenAsync();
 
         // Pull in new check-ins every few seconds while check-in is open, so the usher sees people appear as they scan.
         __liveTimer = new Timer(_ => _ = InvokeAsync(OnLiveTickAsync), null, AppConstants.LiveRefreshEvery, AppConstants.LiveRefreshEvery);
@@ -360,13 +599,14 @@
         BuildQr();
     }
 
-    /// <summary>How many people (members and visiting members) were present at each service, shown on the service cards.</summary>
+    /// <summary>How many people (members, other branch members and children) were present at each service, shown on the service cards.</summary>
     private async Task LoadCountsAsync()
     {
         var all = await AttendanceRepo.SelectMemberAttendance(cancellationToken: __cts.Token);
         var visits = await VisitingRepo.SelectVisitingAttendance(cancellationToken: __cts.Token);
-        // Members and visiting members both count as present
-        __counts = all.Select(a => a.flngServiceKey).Concat(visits.Select(v => v.flngServiceKey))
+        var children = await ChildRepo.SelectChildAttendance(cancellationToken: __cts.Token);
+        // Everybody marked at a service counts as present
+        __counts = all.Select(a => a.flngServiceKey).Concat(visits.Select(v => v.flngServiceKey)).Concat(children.Select(c => c.flngServiceKey))
             .GroupBy(k => k).ToDictionary(g => g.Key, g => g.Count());
     }
 
@@ -428,6 +668,7 @@
     {
         __service = null;
         __attTab = "checked";
+        __childSearch = string.Empty;
     }
 
     /// <summary>Copies the check-in link so it can be pasted into a message.</summary>
@@ -447,6 +688,7 @@
     private async Task SelectServiceAsync(ServiceModel s)
     {
         __attTab = "checked";
+        __childSearch = string.Empty;
         __service = s;
         BuildQr();
         await RefreshAttendanceAsync();
@@ -456,7 +698,8 @@
     {
         __attendance = __service is null ? [] : await AttendanceRepo.SelectMemberAttendance(serviceKey: __service.flngKey, cancellationToken: __cts.Token);
         __visiting = __service is null ? [] : await VisitingRepo.SelectVisitingAttendance(serviceKey: __service.flngKey, cancellationToken: __cts.Token);
-        if (__service is not null) __counts[__service.flngKey] = __attendance.Count + __visiting.Count;
+        __children = __service is null ? [] : await ChildRepo.SelectChildAttendance(serviceKey: __service.flngKey, cancellationToken: __cts.Token);
+        if (__service is not null) __counts[__service.flngKey] = TotalPresent;
     }
 
     #endregion
@@ -547,7 +790,7 @@
 
     #endregion
 
-    #region Visiting members
+    #region Other branch members
 
     /// <summary>Opens the sheet with a clean form, the visitors who came before, and the branches already used.</summary>
     private async Task OpenVisitSheetAsync()
@@ -597,6 +840,158 @@
         __toast = await VisitingRepo.DeleteVisitingAttendance(visit.flngKey, AppConstants.Who, __cts.Token);
         if (__toast.IsSuccess) await RefreshAttendanceAsync();
     }
+
+    #endregion
+
+    #region Children
+
+    private async Task LoadMemberChildrenAsync() =>
+        __memberChildren = await ChildRepo.SelectChild(membersChildren: true, __cts.Token);
+
+    /// <summary>", Age 7" part of a child's line (nothing when the age is not known).</summary>
+    private static string AgeText(int? age) => age is null ? string.Empty : $" · Age {age}";
+
+    private void ClearChildForm()
+    {
+        __cFirst = __cLast = __cGender = __cGuardian = __cPhone = __cBranch = __parentSearch = string.Empty;
+        __cBorn = null;
+        __cAge = null;
+        __cParent = null;
+        __pickedChild = null;
+    }
+
+    private void OpenMemberChildSheet()
+    {
+        ClearChildForm();
+        __memberChildOpen = true;
+    }
+
+    private void ClearParent()
+    {
+        __cParent = null;
+        __parentSearch = string.Empty;
+    }
+
+    private async Task OpenVisitChildSheetAsync()
+    {
+        ClearChildForm();
+        __visitingRegister = await ChildRepo.SelectChild(membersChildren: false, __cts.Token);
+        __branches = (await BranchRepo.SelectBranch(active: true, cancellationToken: __cts.Token)).Select(b => b.fstrName).ToList();
+        __visitChildOpen = true;
+    }
+
+    /// <summary>A visiting child who has been here before: fills the form in one tap. Check the age before saving.</summary>
+    private void PickKnownChild(ChildModel known)
+    {
+        __pickedChild = known;
+        __cFirst = known.fstrFirstname;
+        __cLast = known.fstrLastname;
+        __cGender = known.fstrGender;
+        __cAge = known.fintAge;
+        __cGuardian = known.fstrGuardianName ?? string.Empty;
+        __cPhone = known.fstrGuardianPhone ?? string.Empty;
+        __cBranch = known.fstrBranch ?? string.Empty;
+    }
+
+    private async Task SaveMemberChildAsync()
+    {
+        if (__service is null || __childBusy) return;
+
+        if (string.IsNullOrWhiteSpace(__cFirst) || string.IsNullOrWhiteSpace(__cLast) || __cBorn is null || __cGender.Length == 0 || SelectedParent is null)
+        {
+            Warn("Please enter the name, date of birth and gender, and pick the parent from the list.");
+            return;
+        }
+
+        if (__cBorn.Value.Date > AppClock.Today || ChildModel.YearsBetween(__cBorn.Value, AppClock.Today) > MaxChildAge)
+        {
+            Warn("Please check the date of birth. A child must be under 18.");
+            return;
+        }
+
+        var child = new ChildModel
+        {
+            fstrFirstname = __cFirst.Trim(),
+            fstrLastname = __cLast.Trim(),
+            fstrGender = __cGender,
+            fdtmDateOfBirth = __cBorn.Value.Date,
+            flngParentMemberKey = __cParent
+        };
+
+        if (await SaveChildAsync(() => ChildRepo.AddChildAttendance(__service.flngKey, child, AppConstants.Who, __cts.Token)))
+            __memberChildOpen = false;
+    }
+
+    private async Task SaveVisitChildAsync()
+    {
+        if (__service is null || __childBusy) return;
+
+        if (string.IsNullOrWhiteSpace(__cFirst) || string.IsNullOrWhiteSpace(__cLast) || __cAge is null || __cGender.Length == 0
+            || string.IsNullOrWhiteSpace(__cGuardian) || string.IsNullOrWhiteSpace(__cPhone))
+        {
+            Warn("Please enter the child's name, age and gender, and the adult's name and phone number.");
+            return;
+        }
+
+        if (__cAge is < 0 or > MaxChildAge)
+        {
+            Warn($"Please enter an age from 0 to {MaxChildAge}.");
+            return;
+        }
+
+        // Keep the picked child's record only while the name is unchanged. A different name may be a brother or sister.
+        var samePerson = __pickedChild is not null
+            && string.Equals(__pickedChild.fstrFirstname, __cFirst.Trim(), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(__pickedChild.fstrLastname, __cLast.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        var child = new ChildModel
+        {
+            flngKey = samePerson ? __pickedChild!.flngKey : Guid.Empty,
+            fstrFirstname = __cFirst.Trim(),
+            fstrLastname = __cLast.Trim(),
+            fstrGender = __cGender,
+            fintAge = __cAge,
+            fstrGuardianName = __cGuardian.Trim(),
+            fstrGuardianPhone = __cPhone.Trim(),
+            fstrBranch = __cBranch
+        };
+
+        if (await SaveChildAsync(() => ChildRepo.AddChildAttendance(__service.flngKey, child, AppConstants.Who, __cts.Token)))
+            __visitChildOpen = false;
+    }
+
+    /// <summary>One tap for a member's child who is already on record.</summary>
+    private async Task MarkChildAsync(ChildModel child)
+    {
+        if (__service is null || __childBusy) return;
+
+        if (await SaveChildAsync(() => ChildRepo.MarkChildPresent(__service.flngKey, child, AppConstants.Who, __cts.Token)))
+            __childSearch = string.Empty;
+    }
+
+    /// <summary>Runs a save once (ignoring double taps) and refreshes the lists when it works.</summary>
+    private async Task<bool> SaveChildAsync(Func<Task<ToastMessageModel>> save)
+    {
+        __childBusy = true;
+        try
+        {
+            __toast = await save();
+            if (!__toast.IsSuccess) return false;
+
+            await RefreshAttendanceAsync();
+            await LoadMemberChildrenAsync();
+            return true;
+        }
+        finally { __childBusy = false; }
+    }
+
+    private async Task RemoveChildAsync(ChildAttendanceModel present)
+    {
+        __toast = await ChildRepo.DeleteChildAttendance(present.flngKey, AppConstants.Who, __cts.Token);
+        if (__toast.IsSuccess) await RefreshAttendanceAsync();
+    }
+
+    private void Warn(string message) => __toast = new() { ToastType = ToastTypeModel.Warning, Message = message };
 
     #endregion
 }

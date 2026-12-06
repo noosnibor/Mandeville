@@ -110,7 +110,7 @@ public class VisitingAttendanceRepository(IDataAccess dataAccess) : IVisitingAtt
                 cancellationToken);
 
             var name = string.Join(' ', new[] { title, firstname.Trim(), lastname.Trim() }.Where(p => !string.IsNullOrWhiteSpace(p)));
-            return rows >= 1 ? Success($"{name} ({branch.Trim()}) is marked present.") : FromRowCount(0, true, "Visiting member");
+            return rows >= 1 ? Success($"{name} ({branch.Trim()}) is marked present.") : FromRowCount(0, true, "Other branch member");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return FromException(ex); }
@@ -130,7 +130,7 @@ public class VisitingAttendanceRepository(IDataAccess dataAccess) : IVisitingAtt
                 __dataAccess.ExecuteAsync("mandeville.sp_DeleteVisitingAttendance", CommandType.StoredProcedure, parameters),
                 cancellationToken);
 
-            return FromDelete(rows, "Visiting attendance");
+            return FromDelete(rows, "Other branch attendance");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return FromException(ex); }

@@ -1,0 +1,417 @@
+﻿@using Mandeville.Web.Outreach
+@implements IDisposable
+@inject IServiceRepository ServiceRepo
+@inject IVisitorRepository VisitorRepo
+@inject IVisitorAttendanceRepository AttendanceRepo
+@inject IVisitorNoteRepository NoteRepo
+@inject IVisitorDoNotContactRepository DoNotContactRepo
+@inject EvangelismMailer Mailer
+
+<ToastBar Toast="__toast" />
+
+@if (__loading)
+{
+    <div class="card bc-card"><p class="hint">Loading...</p></div>
+}
+else if (__stage == 0)
+{
+    @* ---------- Step 1: who, what, how ---------- *@
+    <div class="card bc-card">
+        <h2><span class="h2-ico"><Icon Name="mega" Size="22" Stroke="1.6" /></span>Broadcast Message</h2>
+        <p class="hint bc-sub">Write one message and send it to your visitors. Each person's name is filled in for them.</p>
+
+        <div class="bc-label">Who gets it</div>
+        <div class="bc-chips" role="radiogroup">
+            @foreach (var (key, label) in __audiences)
+            {
+                <button type="button" role="radio" aria-checked="@(__audience == key)" class="@(__audience == key ? "on" : "")" @onclick="() => ChooseAudienceAsync(key)">@label</button>
+            }
+        </div>
+        @if (__audience == Audience.OneService)
+        {
+            <div class="field icon-field bc-svc">
+                <span class="if-wrap"><Icon Name="calendar" Size="18" Stroke="1.5" />
+                <select @onchange="OnServiceChangedAsync">
+                    @foreach (var s in __past)
+                    {
+                        <option value="@s.flngKey" selected="@(s.flngKey == __serviceKey)">@s.fstrServiceName - @s.fdtmServiceDate.ToString("dd MMM yyyy")</option>
+                    }
+                </select></span>
+            </div>
+        }
+
+        <div class="bc-count">
+            <b>@Included.Count visitor@(Included.Count == 1 ? "" : "s") will be included</b>
+            <span>@Included.Count(HasPhone) with a phone number &middot; @Included.Count(HasEmail) with an email</span>
+            @if (LeftOut.Count > 0)
+            {
+                <button type="button" class="bc-link" @onclick="() => __showLeftOut = !__showLeftOut">@LeftOut.Count left out (don't send again)</button>
+            }
+        </div>
+        @if (__showLeftOut)
+        {
+            <div class="bc-left">
+                @foreach (var v in LeftOut)
+                {
+                    <div class="bc-left-row"><span>@v.FullName</span><button type="button" class="bc-link" @onclick="() => AllowAgainAsync(v)">Allow again</button></div>
+                }
+            </div>
+        }
+
+        <div class="bc-label">Your message</div>
+        <div class="field"><textarea rows="6" maxlength="1000" @bind="__message" @bind:event="oninput"></textarea></div>
+        <p class="hint bc-tip">Use {name} to put each person's first name in.</p>
+
+        <div class="bc-label">Send by</div>
+        <div class="bc-chan" role="radiogroup">
+            @foreach (var (key, label, hint) in __channels)
+            {
+                <button type="button" role="radio" aria-checked="@(__channel == key)" class="@(__channel == key ? "on" : "")" @onclick="() => __channel = key">
+                    <span class="bc-dot"></span><span><b>@label</b><small>@hint</small></span>
+                </button>
+            }
+        </div>
+        @if (__channel == Channel.Email)
+        {
+            <div class="field icon-field bc-svc"><label>Email subject</label><span class="if-wrap"><Icon Name="mail" Size="18" Stroke="1.5" /><input type="text" maxlength="120" @bind="__subject" /></span></div>
+            @if (!Mailer.IsConfigured) { <p class="hint bc-warn">Email is not set up yet (Smtp settings), so email cannot be sent from here.</p> }
+        }
+
+        @if (Eligible.Count > 0)
+        {
+            <div class="bc-prev-h">How the first message will look</div>
+            <div class="wa-stage"><div class="wa-bubble">@Build(Eligible[0])<span class="wa-time">@AppClock.Today.ToString("h:mm tt")</span></div></div>
+        }
+        @if (Skipped > 0)
+        {
+            <p class="hint bc-skip">@Skipped visitor@(Skipped == 1 ? " has" : "s have") no @(__channel == Channel.Email ? "email address" : "phone number") and will be skipped.</p>
+        }
+
+        <button type="button" class="btn btn-primary bc-go" disabled="@(!CanStart)" @onclick="StartAsync"><Icon Name="send" Size="18" />Start sending &middot; @Eligible.Count visitor@(Eligible.Count == 1 ? "" : "s")</button>
+        @if (string.IsNullOrWhiteSpace(__message)) { <p class="hint bc-skip">Write a message to continue.</p> }
+    </div>
+}
+else
+{
+    @* ---------- Step 2: sending ---------- *@
+    var total = __rows.Count;
+    var sent = __rows.Count(r => r.State == RowState.Sent);
+    var todo = __rows.Where(r => r.State != RowState.Sent).ToList();
+    <div class="card bc-card">
+        <h2><span class="h2-ico"><Icon Name="send" Size="22" Stroke="1.6" /></span>Sending <span>@ChannelName</span></h2>
+        <p class="hint bc-sub">@sent of @total sent</p>
+        <div class="bc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="@total" aria-valuenow="@sent"><i style="width:@(total == 0 ? 0 : sent * 100 / total)%"></i></div>
+        <div class="bc-stats">
+            <div><b>@sent</b><span>Sent</span></div>
+            <div><b>@todo.Count</b><span>To go</span></div>
+            <div><b>@Skipped</b><span>@(__channel == Channel.Email ? "No email" : "No number")</span></div>
+        </div>
+
+        <div class="bc-actions">
+            <button type="button" class="btn btn-sm" disabled="@__sending" @onclick="BackToCompose">Back to message</button>
+            @if (__channel == Channel.Email)
+            {
+                @if (__sending) { <button type="button" class="btn btn-sm" @onclick="() => __stop = true">Stop</button> }
+                else { <button type="button" class="btn btn-primary btn-sm" disabled="@(todo.Count == 0)" @onclick="SendAllEmailAsync"><Icon Name="mail" Size="16" />Send to everyone (@todo.Count)</button> }
+            }
+        </div>
+
+        @if (todo.Count == 0)
+        {
+            <p class="empty">Everyone in this list has been sent the message.</p>
+        }
+        else
+        {
+            <div class="bc-label">Next up</div>
+            <div class="bc-list">
+                @foreach (var r in todo)
+                {
+                    <div class="bc-row">
+                        <span class="av" style="background:@AvatarStyle.Colour(r.Visitor.flngKey)">@AvatarStyle.Initials(r.Visitor.fstrFirstname, r.Visitor.fstrLastname)</span>
+                        <div class="bc-row-t">
+                            <b>@r.Visitor.FullName</b>
+                            <small>@(__channel == Channel.Email ? r.Visitor.fstrEmailAddress : r.Visitor.fstrPhoneNumber)</small>
+                            @if (r.State == RowState.Pending)
+                            {
+                                <span class="ty-li-ask">Did it send?
+                                    <button type="button" class="ty-yes" @onclick="() => ConfirmAsync(r, true)">Yes</button>
+                                    <button type="button" class="ty-no" @onclick="() => ConfirmAsync(r, false)">No</button>
+                                </span>
+                            }
+                            else if (r.State == RowState.Failed) { <small class="ty-li-bad">@(r.Error ?? "Not sent - follow up another way")</small> }
+                            <button type="button" class="bc-link" disabled="@__sending" @onclick="() => DoNotContactAsync(r)">Don't send again</button>
+                        </div>
+                        @if (__channel != Channel.Email)
+                        {
+                            <a class="bc-send" href="@LinkFor(r.Visitor)" target="_blank" rel="noopener" @onclick="() => r.State = RowState.Pending">@(r.State == RowState.Pending ? "Open again" : r.State == RowState.Failed ? "Try again" : "Send")</a>
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        @if (sent > 0)
+        {
+            <div class="bc-label">Already sent</div>
+            <div class="bc-list">
+                @foreach (var r in __rows.Where(x => x.State == RowState.Sent))
+                {
+                    <div class="bc-row done">
+                        <span class="av" style="background:@AvatarStyle.Colour(r.Visitor.flngKey)">@AvatarStyle.Initials(r.Visitor.fstrFirstname, r.Visitor.fstrLastname)</span>
+                        <div class="bc-row-t"><b>@r.Visitor.FullName</b><small>@(r.SentBy is null ? "Sent earlier" : "Sent by " + r.SentBy)</small></div>
+                        <span class="bc-sent">&#10003; Sent</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    #region Private Fields
+
+    private readonly CancellationTokenSource __cts = new();
+
+    /// <summary>Raised after messages are logged so the page summary can refresh.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private enum Audience { All, Last90, FirstTimers, Returning, OneService }
+    private enum Channel { WhatsApp, Text, Email }
+    private enum RowState { Todo, Pending, Sent, Failed }
+
+    private sealed class Row
+    {
+        public VisitorModel Visitor { get; set; } = new();
+        public RowState State { get; set; }
+        public string? SentBy { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private static readonly (Audience Key, string Label)[] __audiences =
+    [
+        (Audience.All, "All visitors"), (Audience.Last90, "Last 90 days"), (Audience.FirstTimers, "First-timers"),
+        (Audience.Returning, "Returning"), (Audience.OneService, "One service…")
+    ];
+
+    private static readonly (Channel Key, string Label, string Hint)[] __channels =
+    [
+        (Channel.WhatsApp, "WhatsApp", "One tap per person, message ready to send"),
+        (Channel.Text, "Text message", "One tap per person, message ready to send"),
+        (Channel.Email, "Email", "One tap sends to everyone with an email")
+    ];
+
+    private ToastMessageModel? __toast;
+    private bool __loading = true, __sending, __stop, __showLeftOut;
+    private int __stage;   // 0 = compose, 1 = sending
+    private Audience __audience = Audience.All;
+    private Channel __channel = Channel.WhatsApp;
+    private string __message = "Hello {name}, greetings from WAFIF Mandeville! We were so glad to have you worship with us and we would love to see you again. If there is anything we can pray about with you, just reply to this message. God bless you.";
+    private string __subject = string.Empty;
+    private string __id = string.Empty;
+    private List<VisitorModel> __visitors = [];
+    private List<ServiceModel> __past = [];
+    private HashSet<Guid> __doNotContact = [], __serviceVisitors = [];
+    private Guid __serviceKey;
+    private List<Row> __rows = [];
+
+    #endregion
+
+    #region Lifecycle
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            __subject = $"A message from {Mailer.GroupName}";
+            __visitors = await VisitorRepo.SelectVisitor(cancellationToken: __cts.Token);
+            __doNotContact = (await DoNotContactRepo.SelectDoNotContact(__cts.Token)).ToHashSet();
+            __past = (await ServiceRepo.SelectService(cancellationToken: __cts.Token)).Where(s => s.fdtmServiceDate.Date <= AppClock.Today).OrderByDescending(s => s.fdtmServiceDate).ToList();
+            if (__past.Count > 0) __serviceKey = __past[0].flngKey;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            // A missing procedure or table means the broadcast database script has not been run on this database yet
+            var missing = ex.Message.Contains("DoNotContact", StringComparison.OrdinalIgnoreCase);
+            __toast = new() { ToastType = ToastTypeModel.Danger, Message = missing
+                ? "Broadcast is not set up on this database yet. Run database/migrations/2026-12-visitor-broadcast.sql, then try again."
+                : "Could not load the visitors: " + ex.Message };
+        }
+        finally { __loading = false; }
+    }
+
+    public void Dispose() { __stop = true; __cts.Cancel(); __cts.Dispose(); }
+
+    #endregion
+
+    #region Who is included
+
+    private string ChannelName => __channel switch { Channel.WhatsApp => "by WhatsApp", Channel.Text => "by text message", _ => "by email" };
+
+    /// <summary>Visitors in the chosen group, without anyone marked "don't send again".</summary>
+    private List<VisitorModel> Included => AudienceMembers().Where(v => !__doNotContact.Contains(v.flngKey)).OrderBy(v => v.fstrFirstname).ThenBy(v => v.fstrLastname).ToList();
+
+    /// <summary>Visitors in the chosen group who were marked "don't send again".</summary>
+    private List<VisitorModel> LeftOut => __visitors.Where(v => __doNotContact.Contains(v.flngKey)).OrderBy(v => v.fstrFirstname).ToList();
+
+    /// <summary>Included visitors who can be reached the chosen way.</summary>
+    private List<VisitorModel> Eligible => Included.Where(v => __channel == Channel.Email ? HasEmail(v) : HasPhone(v)).ToList();
+
+    private int Skipped => Included.Count - Eligible.Count;
+
+    private bool CanStart => Eligible.Count > 0 && !string.IsNullOrWhiteSpace(__message) && (__channel != Channel.Email || !string.IsNullOrWhiteSpace(__subject));
+
+    private IEnumerable<VisitorModel> AudienceMembers() => __audience switch
+    {
+        Audience.Last90 => __visitors.Where(v => v.fdtmLastAttended.HasValue && v.fdtmLastAttended.Value.Date >= AppClock.Today.AddDays(-90)),
+        Audience.FirstTimers => __visitors.Where(v => v.flngVisitCount <= 1),
+        Audience.Returning => __visitors.Where(v => v.flngVisitCount >= 2),
+        Audience.OneService => __visitors.Where(v => __serviceVisitors.Contains(v.flngKey)),
+        _ => __visitors
+    };
+
+    private static bool HasPhone(VisitorModel v) => ContactLinks.International(v.fstrPhoneNumber) is not null;
+
+    private static bool HasEmail(VisitorModel v) => !string.IsNullOrWhiteSpace(v.fstrEmailAddress) && System.Net.Mail.MailAddress.TryCreate(v.fstrEmailAddress, out _);
+
+    private async Task ChooseAudienceAsync(Audience a)
+    {
+        __audience = a;
+        if (a == Audience.OneService) await LoadServiceVisitorsAsync();
+    }
+
+    private async Task OnServiceChangedAsync(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var key)) { __serviceKey = key; await LoadServiceVisitorsAsync(); }
+    }
+
+    private async Task LoadServiceVisitorsAsync()
+    {
+        __serviceVisitors = [];
+        var service = __past.FirstOrDefault(s => s.flngKey == __serviceKey);
+        if (service is null) return;
+        try
+        {
+            var attended = await AttendanceRepo.SelectVisitorAttendance(serviceDate: service.fdtmServiceDate.Date, cancellationToken: __cts.Token);
+            __serviceVisitors = attended.Select(a => a.flngVisitorKey).ToHashSet();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    #endregion
+
+    #region Message
+
+    private string Build(VisitorModel v) => (__message ?? string.Empty).Replace("{name}", v.fstrFirstname);
+
+    private string? LinkFor(VisitorModel v) => __channel == Channel.Text ? ContactLinks.Sms(v.fstrPhoneNumber, Build(v)) : ContactLinks.WhatsApp(v.fstrPhoneNumber, Build(v));
+
+    private string ChannelWord => __channel switch { Channel.WhatsApp => "WhatsApp", Channel.Text => "text message", _ => "email" };
+
+    #endregion
+
+    #region Sending
+
+    /// <summary>Builds the send list. People who already got this exact message are shown as sent, so a stopped broadcast carries on where it left off.</summary>
+    private async Task StartAsync()
+    {
+        try
+        {
+            __id = BroadcastNotes.Id(__message);
+            var notes = (await NoteRepo.SelectVisitorNote(cancellationToken: __cts.Token)).ToLookup(n => n.flngVisitorKey);
+            __rows = [];
+            foreach (var v in Eligible)
+            {
+                var latest = BroadcastNotes.Latest(notes[v.flngKey], __id);
+                var row = new Row { Visitor = v, State = RowState.Todo };
+                if (latest is not null && BroadcastNotes.IsSent(latest.fstrNote, __id)) { row.State = RowState.Sent; row.SentBy = latest.fstrWho; }
+                else if (latest is not null) { row.State = RowState.Failed; }
+                __rows.Add(row);
+            }
+            __stage = 1;
+        }
+        catch (OperationCanceledException) { }
+        catch { __toast = new() { ToastType = ToastTypeModel.Danger, Message = "Could not start. Please try again." }; }
+    }
+
+    private void BackToCompose() { __stage = 0; }
+
+    private async Task<bool> LogAsync(Row r, bool sent)
+    {
+        var note = new VisitorNoteModel
+        {
+            flngVisitorKey = r.Visitor.flngKey,
+            fdtmNoteDate = AppClock.Now,
+            fstrNote = sent ? BroadcastNotes.SentText(__id, ChannelWord, Build(r.Visitor)) : BroadcastNotes.FailedText(__id, ChannelWord),
+            fstrWho = AppConstants.Who
+        };
+        var toast = await NoteRepo.AddVisitorNote(note, __cts.Token);
+        if (!toast.IsSuccess) { __toast = toast; return false; }
+        r.State = sent ? RowState.Sent : RowState.Failed;
+        r.SentBy = sent ? note.fstrWho : null;
+        return true;
+    }
+
+    /// <summary>WhatsApp or text: the person says whether it went out, then it is saved in the visitor's notes.</summary>
+    private async Task ConfirmAsync(Row r, bool sent)
+    {
+        try
+        {
+            if (await LogAsync(r, sent)) await OnChanged.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Email: sends to each person on their own, one after the other, and can be stopped.</summary>
+    private async Task SendAllEmailAsync()
+    {
+        if (__sending) return;
+        if (!Mailer.IsConfigured) { __toast = new() { ToastType = ToastTypeModel.Warning, Message = "Email is not set up yet. Add the Smtp settings first." }; return; }
+
+        __sending = true; __stop = false;
+        var done = 0; var failed = 0;
+        try
+        {
+            foreach (var r in __rows.Where(x => x.State != RowState.Sent).ToList())
+            {
+                if (__stop || __cts.IsCancellationRequested) break;
+                var error = await Mailer.SendAsync(r.Visitor.fstrEmailAddress, __subject, Build(r.Visitor), __cts.Token);
+                r.Error = error;
+                if (await LogAsync(r, error is null)) { if (error is null) done++; else failed++; }
+                await InvokeAsync(StateHasChanged);
+            }
+            __toast = new() { ToastType = failed == 0 ? ToastTypeModel.Success : ToastTypeModel.Warning, Message = failed == 0 ? $"Sent to {done} visitor{(done == 1 ? "" : "s")}" : $"Sent to {done}. {failed} could not be sent - follow up another way." };
+            await OnChanged.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+        finally { __sending = false; }
+    }
+
+    #endregion
+
+    #region Don't send again
+
+    private async Task DoNotContactAsync(Row r)
+    {
+        try
+        {
+            var toast = await DoNotContactRepo.SetDoNotContact(r.Visitor.flngKey, true, AppConstants.Who, __cts.Token);
+            __toast = toast;
+            if (toast.IsSuccess) { __doNotContact.Add(r.Visitor.flngKey); __rows.Remove(r); }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task AllowAgainAsync(VisitorModel v)
+    {
+        try
+        {
+            var toast = await DoNotContactRepo.SetDoNotContact(v.flngKey, false, AppConstants.Who, __cts.Token);
+            __toast = toast;
+            if (toast.IsSuccess) { __doNotContact.Remove(v.flngKey); if (LeftOut.Count == 0) __showLeftOut = false; }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    #endregion
+}

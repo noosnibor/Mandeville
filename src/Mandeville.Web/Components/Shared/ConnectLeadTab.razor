@@ -125,7 +125,7 @@
             {
                 <select @bind="row.Reason">
                     <option value="">Reason for the altar...</option>
-                    @foreach (var reason in FixedLists.AltarReasons) { <option value="@reason">@reason</option> }
+                    @foreach (var reason in FixedLists.AltarReasons.Append(FixedLists.AltarUnknown)) { <option value="@reason">@reason</option> }
                 </select>
                 <select @bind="row.AssignTo">
                     <option value="">-- assign to --</option>
