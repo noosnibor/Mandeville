@@ -58,114 +58,20 @@ else if (__report is not null)
 {
     var r = __report;
 
-    <div class="vk four fn-vk">
-        <div class="vkc" style="--c:#1c86f2"><div class="vk-h"><span>Visitors</span><span class="vk-i"><Icon Name="users" Size="17" Stroke="1.8" /></span></div><b>@r.VisitorsAttended</b><small>Attended</small></div>
-        <div class="vkc" style="--c:#10b981"><div class="vk-h"><span>Members present</span><span class="vk-i"><Icon Name="check" Size="17" Stroke="2" /></span></div><b>@r.MembersPresent</b><small>@r.PresentPercent%</small></div>
-        <div class="vkc" style="--c:#f59e0b"><div class="vk-h"><span>Incoming</span><span class="vk-i"><Icon Name="userplus" Size="17" Stroke="1.8" /></span></div><b>@r.IncomingTotal</b><small>In the process</small></div>
-        <div class="vkc" style="--c:#6366f1"><div class="vk-h"><span>Collected</span><span class="vk-i"><Icon Name="wallet" Size="17" Stroke="1.8" /></span></div><b>@Money(r.TotalCollected)</b><small>@r.FinanceMonth</small></div>
-    </div>
-
     <div class="rp-grid">
-        <section class="rp-card" style="--c:#1c86f2">
-            <div class="rp-head"><span class="rp-ico"><Icon Name="users" Size="19" Stroke="1.8" /></span><h2>Visitors</h2><span class="n">@r.VisitorsAttended attended</span></div>
-            <div class="rp-row"><span>Male / Female</span><b>@r.VisitorsMale / @r.VisitorsFemale</b></div>
-            <div class="rp-row"><span>Adult / Child</span><b>@r.VisitorsAdult / @r.VisitorsChild</b></div>
-            <div class="rp-row"><span>Went to the altar</span><b>@r.WentToAltar</b></div>
-            @foreach (var (reason, count) in r.AltarReasons)
-            {
-                <div class="rp-row sub"><span>@reason</span><b>@count</b></div>
-            }
-            <div class="rp-row"><span>Baptised</span><b>@r.Baptised</b></div>
-            <div class="rp-row"><span>Contacted within a week</span><b>@r.Called of @r.VisitorsAttended</b></div>
-            <div class="rp-row"><span>Started membership class</span><b>@r.StartedClass</b></div>
-            <div class="rp-row"><span>Waiting for a connector</span><b>@r.WaitingForConnector</b></div>
-        </section>
+        <ServiceLetterCard Report="r" OnSaved="LoadReportAsync" />
 
         @if (r.RemovedVisitors.Count > 0)
         {
-    <section class="rp-card" style="--c:#ef4444">
+            <section class="rp-card" style="--c:#ef4444">
                 <div class="rp-head"><span class="rp-ico"><Icon Name="trash" Size="19" Stroke="1.8" /></span><h2>Removed visitors</h2><span class="n">@r.RemovedVisitors.Count removed</span></div>
-                <p class="hint rp-rm-note">Not counted in the visitor totals.</p>
-                @foreach (var (reason, count) in r.RemovedByReason)
-                {
-                    <div class="rp-row"><span>@reason</span><b>@count</b></div>
-                }
+                <p class="hint rp-rm-note">Names are shown here only. The letter and the PDF show the numbers by reason.</p>
                 @foreach (var x in r.RemovedVisitors)
                 {
                     <div class="rp-rm"><b>@x.Name</b><span>@x.Reason</span><small>@x.Detail &middot; removed by @(x.RemovedBy ?? "someone") &middot; @x.RemovedOn.ToString("d MMM")</small></div>
                 }
             </section>
         }
-
-        <section class="rp-card" style="--c:#f59e0b">
-            <div class="rp-head"><span class="rp-ico"><Icon Name="userplus" Size="19" Stroke="1.8" /></span><h2>Incoming members</h2><span class="n">@r.IncomingTotal in the process</span></div>
-            <div class="rp-row"><span>New believers</span><b>@r.IncomingNewBelievers</b></div>
-            <div class="rp-row"><span>Returning (backsliders)</span><b>@r.IncomingReturning</b></div>
-            <div class="rp-row"><span>Joining the church</span><b>@r.IncomingJoining</b></div>
-            <div class="rp-row"><span>Partners</span><b>@r.IncomingPartners</b></div>
-            <div class="rp-row"><span>Tier 1 / Tier 2 done</span><b>@r.Tier1Done / @r.Tier2Done</b></div>
-            <div class="rp-row"><span>Interview / Inauguration done</span><b>@r.InterviewDone / @r.InauguratedDone</b></div>
-            <div class="rp-row"><span>Baptised this week</span><b>@r.WeekBaptised</b></div>
-            <div class="rp-row"><span>Ready to convert</span><b>@r.ReadyToConvert</b></div>
-            <div class="rp-row"><span>Waiting for a connector</span><b>@r.IncomingWaitingForConnector</b></div>
-        </section>
-
-        <section class="rp-card" style="--c:#e11d48">
-            <div class="rp-head"><span class="rp-ico"><Icon Name="heart" Size="19" Stroke="1.8" /></span><h2>Members and pastoral care</h2><span class="n">@r.TotalMembers members</span></div>
-            <div class="rp-row"><span>Active / Inactive</span><b>@r.ActiveMembers / @r.InactiveMembers</b></div>
-            <div class="rp-row"><span>Present at this service</span><b>@r.MembersPresent (@r.PresentPercent%)</b></div>
-            <div class="rp-row"><span>Other Branch Members</span><b>@r.VisitingMembers</b></div>
-            @foreach (var b in r.VisitingByBranch)
-            {
-                <div class="rp-row"><span>&nbsp;&nbsp;From @b.Key</span><b>@b.Value</b></div>
-            }
-            <div class="rp-row"><span>Members&rsquo; children</span><b>@r.MemberChildren</b></div>
-            <div class="rp-row"><span>Visiting children</span><b>@r.VisitingChildren</b></div>
-            <div class="rp-row"><span>Total in the service</span><b>@r.TotalInService</b></div>
-            <div class="rp-row"><span>Persons connected to a carer</span><b>@r.Connected of @r.Careable</b></div>
-            <div class="rp-row"><span>Core members caring</span><b>@r.CoreMembers</b></div>
-            <div class="rp-row"><span>Care contacts this week</span><b>@r.CareContactsThisWeek</b></div>
-            <div class="rp-row"><span>Not seen in 3+ weeks</span><b>@r.NotSeen3Weeks</b></div>
-            <div class="rp-row"><span>Overdue for a care contact</span><b>@r.OverdueForContact</b></div>
-            <div class="rp-row"><span>Flagged for the Minister</span><b>@r.FlaggedForMinister</b></div>
-            @if (r.MembersByTitle.Count > 0)
-            {
-                <div class="rp-row"><span>Active members by title</span><b></b></div>
-                @foreach (var (title, count) in r.MembersByTitle)
-                {
-                    <div class="rp-row sub"><span>@title</span><b>@count</b></div>
-                }
-            }
-        </section>
-
-        @if (r.HasEvangelism)
-        {
-            <section class="rp-card" style="--c:#7c3aed">
-            <div class="rp-head"><span class="rp-ico"><Icon Name="mega" Size="19" Stroke="1.8" /></span><h2>Evangelism</h2><span class="n">numbers only</span></div>
-                <div class="rp-row"><span>Last Saturday: sessions held</span><b>@r.EvangelismSaturday.Sessions</b></div>
-                <div class="rp-row sub"><span>Present of scheduled</span><b>@r.EvangelismSaturday.Present of @r.EvangelismSaturday.Scheduled (@r.EvangelismSaturday.TurnUpPercent%)</b></div>
-                <div class="rp-row sub"><span>Flyers / persons ministered / new contacts</span><b>@r.EvangelismSaturday.Flyers / @r.EvangelismSaturday.Ministered / @r.EvangelismSaturday.NewContacts</b></div>
-                <div class="rp-row sub"><span>Calls made / people reached</span><b>@r.EvangelismSaturday.Calls / @r.EvangelismSaturday.Reached</b></div>
-                <div class="rp-row"><span>@r.FinanceMonth to date: sessions held</span><b>@r.EvangelismMonth.Sessions</b></div>
-                <div class="rp-row sub"><span>Present of scheduled</span><b>@r.EvangelismMonth.Present of @r.EvangelismMonth.Scheduled (@r.EvangelismMonth.TurnUpPercent%)</b></div>
-                <div class="rp-row sub"><span>Flyers / persons ministered / new contacts</span><b>@r.EvangelismMonth.Flyers / @r.EvangelismMonth.Ministered / @r.EvangelismMonth.NewContacts</b></div>
-                <div class="rp-row sub"><span>Calls made / people reached</span><b>@r.EvangelismMonth.Calls / @r.EvangelismMonth.Reached</b></div>
-                <div class="rp-row"><span>Contacts: being followed up / connected / unreachable</span><b>@r.ContactsActive / @r.ContactsConnected / @r.ContactsUnreachable</b></div>
-            </section>
-        }
-
-        <section class="rp-card" style="--c:#10b981">
-            <div class="rp-head"><span class="rp-ico"><Icon Name="wallet" Size="19" Stroke="1.8" /></span><h2>Financial overview</h2><span class="n">@r.FinanceMonth to date</span></div>
-            <div class="rp-row"><span>Dues collected</span><b>@Money(r.DuesCollected)</b></div>
-            <div class="rp-row"><span>Other collections</span><b>@Money(r.OtherCollected)</b></div>
-            <div class="rp-row"><span>Total collected</span><b>@Money(r.TotalCollected)</b></div>
-            <div class="rp-row"><span>Expenses (@r.ExpensesFrom.ToString("d MMM") to @r.ServiceDate.ToString("d MMM"))</span><b>@Money(r.Expenses)</b></div>
-            @foreach (var (category, amount) in r.TopExpenses)
-            {
-                <div class="rp-row sub"><span>@category</span><b>@Money(amount)</b></div>
-            }
-            <p class="rp-note">Collections are recorded by month, so they show the month so far.</p>
-        </section>
 
         <section class="rp-card" style="--c:#1c86f2">
             <div class="rp-head"><span class="rp-ico"><Icon Name="mail" Size="19" Stroke="1.8" /></span><h2>Email this report</h2></div>

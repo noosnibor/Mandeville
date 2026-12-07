@@ -21,7 +21,8 @@ public class ServiceReportBuilder(
     IPaymentTypeRepository paymentTypeRepo,
     IExpenditureRepository expenditureRepo,
     IEvangelismServiceRepository evangelismServiceRepo,
-    IEvangelismContactRepository evangelismContactRepo)
+    IEvangelismContactRepository evangelismContactRepo,
+    ReportTextStore textStore)
 {
     #region Private Fields
 
@@ -43,6 +44,7 @@ public class ServiceReportBuilder(
     private readonly IExpenditureRepository __expenditureRepo = expenditureRepo;
     private readonly IEvangelismServiceRepository __evangelismServiceRepo = evangelismServiceRepo;
     private readonly IEvangelismContactRepository __evangelismContactRepo = evangelismContactRepo;
+    private readonly ReportTextStore __textStore = textStore;
 
     #endregion
 
@@ -68,6 +70,12 @@ public class ServiceReportBuilder(
         await AddMembersAsync(report, service, date, cancellationToken);
         await AddEvangelismAsync(report, date, cancellationToken);
         await AddFinanceAsync(report, date, cancellationToken);
+
+        // The letter wording: the saved edit, or the suggested wording
+        var text = __textStore.Get(service.flngKey);
+        report.AddressedTo = string.IsNullOrWhiteSpace(text?.To) ? ServiceLetter.DefaultAddressedTo(__configuration) : text.To;
+        report.GreetingText = text?.Greeting;
+        report.SummaryText = text?.Summary;
         return report;
     }
 
@@ -96,6 +104,20 @@ public class ServiceReportBuilder(
             .GroupBy(a => a.flngVisitorKey)
             .Select(g => visitors[g.Key])
             .ToList();
+
+        // The letter counts incoming members on their own line, and people who have already joined are counted as members
+        var everyAttendance = await __visitorAttendanceRepo.SelectVisitorAttendance(active: true, cancellationToken: ct);
+        var firstSeen = everyAttendance.GroupBy(a => a.flngVisitorKey).ToDictionary(g => g.Key, g => g.Min(a => a.fdtmServiceDate.Date));
+        var incomingNow = who.Where(v => v.fstrStatus == "Incoming Member").ToList();
+        var others = who.Where(v => v.fstrStatus != "Incoming Member" && v.fstrStatus != "Member").ToList();
+        var firstTime = others.Where(v => !firstSeen.TryGetValue(v.flngKey, out var first) || first >= date).ToList();
+        r.IncomingPresent = incomingNow.Count;
+        r.IncomingPresentMale = incomingNow.Count(v => v.fstrGender == "Male");
+        r.IncomingPresentFemale = incomingNow.Count(v => v.fstrGender == "Female");
+        r.FirstTimeVisitors = firstTime.Count;
+        r.FirstTimeMale = firstTime.Count(v => v.fstrGender == "Male");
+        r.FirstTimeFemale = firstTime.Count(v => v.fstrGender == "Female");
+        r.RegularVisitors = others.Count - firstTime.Count;
 
         r.VisitorsAttended = who.Count;
         r.VisitorsMale = who.Count(v => v.fstrGender == "Male");

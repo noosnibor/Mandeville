@@ -40,6 +40,36 @@ public class ServiceReport
 
     #endregion
 
+    #region Letter
+
+    /// <summary>Visitors at this service who had come before (not counting incoming members).</summary>
+    public int RegularVisitors { get; set; }
+
+    /// <summary>Visitors at their first service (not counting incoming members).</summary>
+    public int FirstTimeVisitors { get; set; }
+    public int FirstTimeMale { get; set; }
+    public int FirstTimeFemale { get; set; }
+
+    /// <summary>Incoming members who were at this service.</summary>
+    public int IncomingPresent { get; set; }
+    public int IncomingPresentMale { get; set; }
+    public int IncomingPresentFemale { get; set; }
+
+    /// <summary>Members' children and visiting children at this service.</summary>
+    public int ChildrenPresent => MemberChildren + VisitingChildren;
+
+    /// <summary>Everyone at the service: visitors, incoming members, members from other campuses, this campus's members and children.</summary>
+    public int TotalAttendance => RegularVisitors + FirstTimeVisitors + IncomingPresent + VisitingMembers + MembersPresent + ChildrenPresent;
+
+    /// <summary>Who the letter is addressed to, for example "Campus Pastors Jane and John Brown".</summary>
+    public string AddressedTo { get; set; } = string.Empty;
+
+    /// <summary>The greeting paragraph and the summary, as edited by the person (empty means the suggested wording is used).</summary>
+    public string? GreetingText { get; set; }
+    public string? SummaryText { get; set; }
+
+    #endregion
+
     #region Incoming members
 
     /// <summary>Who is in the membership process right now (people already converted drop off).</summary>

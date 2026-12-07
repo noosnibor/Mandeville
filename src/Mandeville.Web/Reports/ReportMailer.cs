@@ -32,16 +32,13 @@ public class ReportMailer(IConfiguration configuration, ILogger<ReportMailer> lo
     /// <summary>Sends a service report PDF. Returns null on success, otherwise a message that is safe to show.</summary>
     public Task<string?> SendAsync(ServiceReport report, byte[] pdf, IEnumerable<string> recipients, CancellationToken cancellationToken = default)
     {
-        var subject = $"Service report: {report.ServiceName}, {report.ServiceDate:d MMM yyyy}";
+        var subject = $"{ServiceLetter.Title(report)}, {report.ServiceDate:d MMM yyyy}";
+
+        // The email says what the letter says (same greeting and summary); the full tables are in the attached PDF
         var body =
-            $"Good day,\n\nPlease find attached the service report for {report.ServiceName} on {report.ServiceDate:dddd d MMMM yyyy}.\n\n" +
-            $"Visitors: {report.VisitorsAttended} ({report.WentToAltar} went to the altar)\n" +
-            $"Members present: {report.MembersPresent} of {report.ActiveMembers} active ({report.PresentPercent}%)\n" +
-            $"Other Branch Members: {report.VisitingMembers}\n" +
-            $"Members' children: {report.MemberChildren}\n" +
-            $"Visiting children: {report.VisitingChildren}\n" +
-            $"Total in the service: {report.TotalInService}\n" +
-            $"Collected this month so far: ${report.TotalCollected:N2}\n\n{report.GroupName}";
+            $"{report.GroupName.ToUpperInvariant()}\n{ServiceLetter.Title(report)}\n\nDate: {ServiceLetter.DateText(report)}\nTo: {report.AddressedTo}\n\n" +
+            $"{ServiceLetter.Greeting(report)}\n\nThe full report is attached as a PDF.\n\nTotal attendance: {report.TotalAttendance} persons\n\n" +
+            $"Summary\n{ServiceLetter.Summary(report)}\n\nRespectfully submitted.";
         return SendCoreAsync(report.GroupName, subject, body, report.FileName, pdf, recipients, cancellationToken);
     }
 

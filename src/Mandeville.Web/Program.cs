@@ -38,6 +38,7 @@ builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationP
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<CircuitHandler, UserCircuitHandler>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddSingleton<ReportTextStore>();
 builder.Services.AddScoped<ServiceReportBuilder>();
 builder.Services.AddScoped<PeriodReportBuilder>();
 builder.Services.AddScoped<ReportMailer>();

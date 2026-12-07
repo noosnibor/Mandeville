@@ -1,0 +1,90 @@
+﻿@using global::Mandeville.Web.Reports
+@inject ReportTextStore TextStore
+@inject IConfiguration Configuration
+
+@* The attendance letter for one service, with the To line, greeting and summary open to editing. The PDF and the email use the same wording. *@
+<section class="rp-letter">
+    <div class="lt-top">
+        <b>@Report.GroupName.ToUpperInvariant()</b>
+        <button type="button" class="lt-edit" @onclick="ToggleEdit">@(__editing ? "Close editor" : "Edit wording")</button>
+    </div>
+    <h2 class="lt-title">@ServiceLetter.Title(Report)</h2>
+    <p class="lt-meta">Date: @ServiceLetter.DateText(Report)<br />To: @Report.AddressedTo</p>
+    @foreach (var p in Paragraphs(ServiceLetter.Greeting(Report))) { <p class="lt-p">@p</p> }
+
+    @foreach (var part in ServiceLetter.Sections(Report))
+    {
+        <h3 class="lt-h">@part.Title</h3>
+        <div class="lt-tbl">
+            @foreach (var row in part.Rows)
+            {
+                <div class="lt-row @(row.Level > 0 ? "sub" : "") @(row.Strong ? "strong" : "")"><span>@row.Label</span><b>@row.Value</b></div>
+            }
+        </div>
+        @if (part.Note is not null) { <p class="lt-note">@part.Note</p> }
+    }
+
+    <h3 class="lt-h">Summary</h3>
+    @foreach (var p in Paragraphs(ServiceLetter.Summary(Report))) { <p class="lt-p">@p</p> }
+    <p class="lt-sign">Respectfully submitted.</p>
+
+    @if (__editing)
+    {
+        <div class="lt-editor">
+            <h3 class="lt-h">Edit wording</h3>
+            <label for="lt-to">To</label>
+            <input id="lt-to" type="text" maxlength="200" @bind="__to" @bind:event="oninput" />
+            <label for="lt-greeting">Greeting</label>
+            <textarea id="lt-greeting" rows="4" maxlength="1500" @bind="__greeting" @bind:event="oninput"></textarea>
+            <label for="lt-summary">Summary</label>
+            <textarea id="lt-summary" rows="10" maxlength="3000" @bind="__summary" @bind:event="oninput"></textarea>
+            <p class="lt-hint">Leave a blank line between paragraphs. The tables above always show the real numbers, so check that the summary still matches them. Your wording is used for this service on the screen, the PDF and the email, until the app restarts.</p>
+            <div class="lt-actions">
+                <button type="button" class="lt-save" @onclick="SaveAsync">Save wording</button>
+                <button type="button" class="lt-reset" @onclick="ResetAsync">Use suggested wording</button>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ServiceReport Report { get; set; } = new();
+    /// <summary>Raised after the wording changed so the page can build the report again.</summary>
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private bool __editing;
+    private string __to = string.Empty, __greeting = string.Empty, __summary = string.Empty;
+
+    private static IEnumerable<string> Paragraphs(string text) =>
+        text.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private void ToggleEdit()
+    {
+        __editing = !__editing;
+        if (!__editing) return;
+        __to = Report.AddressedTo;
+        __greeting = ServiceLetter.Greeting(Report);
+        __summary = ServiceLetter.Summary(Report);
+    }
+
+    /// <summary>Saves only what differs from the suggested wording, so the suggestion keeps following the numbers for anything left alone.</summary>
+    private async Task SaveAsync()
+    {
+        static string? Changed(string typed, string suggested) =>
+            string.IsNullOrWhiteSpace(typed) || string.Equals(typed.Trim(), suggested.Trim(), StringComparison.Ordinal) ? null : typed.Trim();
+
+        TextStore.Set(Report.ServiceKey, new LetterText(
+            Changed(__to, ServiceLetter.DefaultAddressedTo(Configuration)),
+            Changed(__greeting, ServiceLetter.SuggestedGreeting(Report)),
+            Changed(__summary, ServiceLetter.SuggestedSummary(Report))));
+        __editing = false;
+        await OnSaved.InvokeAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        TextStore.Clear(Report.ServiceKey);
+        __editing = false;
+        await OnSaved.InvokeAsync();
+    }
+}

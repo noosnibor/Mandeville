@@ -3859,3 +3859,28 @@ html { zoom: var(--ui-scale); }
 .rp-rm small { grid-column: 1 / -1; opacity: .75; }
 .cv-r .rv-btn { margin-left: .3rem; }
 @media (max-width: 640px) { .cv-r .rv-btn { width: 2rem; height: 2rem; } }
+
+/* ---------- Service report letter ---------- */
+.rp-letter { grid-column: 1 / -1; background: var(--card, #fff); border: 1px solid var(--border, #d6dde8); border-radius: 1rem; padding: 1.1rem 1.2rem 1.2rem; font-size: .9rem; line-height: 1.55; min-width: 0; }
+.rp-letter .lt-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding-bottom: .5rem; border-bottom: 2px solid currentColor; letter-spacing: .02em; }
+.rp-letter .lt-edit { border: 1px solid var(--border, #d6dde8); background: transparent; color: inherit; border-radius: .6rem; padding: .35rem .75rem; font-size: .8rem; cursor: pointer; }
+.rp-letter .lt-title { margin: .8rem 0 .3rem; font-size: 1.05rem; }
+.rp-letter .lt-meta { margin: 0 0 .7rem; }
+.rp-letter .lt-p { margin: 0 0 .7rem; }
+.rp-letter .lt-h { margin: 1rem 0 .3rem; font-size: .95rem; }
+.rp-letter .lt-tbl { display: block; }
+.rp-letter .lt-row { display: flex; justify-content: space-between; gap: .8rem; padding: .3rem 0; border-top: 1px solid var(--border, #e4e7ec); }
+.rp-letter .lt-row b { font-weight: 600; white-space: nowrap; }
+.rp-letter .lt-row.sub { padding: .08rem 0 .08rem 1.1rem; border-top: 0; opacity: .8; }
+.rp-letter .lt-row.sub b { font-weight: 400; }
+.rp-letter .lt-row.strong span { font-weight: 600; }
+.rp-letter .lt-note { margin: .25rem 0 0; font-size: .78rem; opacity: .7; }
+.rp-letter .lt-sign { margin: .4rem 0 0; opacity: .75; }
+.rp-letter .lt-editor { margin-top: 1.1rem; padding-top: .6rem; border-top: 1px dashed var(--border, #d6dde8); }
+.rp-letter .lt-editor label { display: block; margin: .6rem 0 .2rem; font-size: .8rem; font-weight: 600; }
+.rp-letter .lt-editor input, .rp-letter .lt-editor textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.rp-letter .lt-editor textarea { resize: vertical; }
+.rp-letter .lt-hint { margin: .5rem 0 0; font-size: .78rem; opacity: .75; }
+.rp-letter .lt-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; }
+.rp-letter .lt-save { background: #1c86f2; border: 1px solid #1c86f2; color: #fff; border-radius: .6rem; padding: .45rem .9rem; cursor: pointer; }
+.rp-letter .lt-reset { background: transparent; border: 1px solid var(--border, #d6dde8); color: inherit; border-radius: .6rem; padding: .45rem .9rem; cursor: pointer; }
