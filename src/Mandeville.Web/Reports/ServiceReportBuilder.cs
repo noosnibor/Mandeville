@@ -118,6 +118,14 @@ public class ServiceReportBuilder(
         r.FirstTimeMale = firstTime.Count(v => v.fstrGender == "Male");
         r.FirstTimeFemale = firstTime.Count(v => v.fstrGender == "Female");
         r.RegularVisitors = others.Count - firstTime.Count;
+        r.LetterMale = others.Count(v => v.fstrGender == "Male");
+        r.LetterFemale = others.Count(v => v.fstrGender == "Female");
+        r.LetterAdult = others.Count(v => v.fstrAgeGroup == "Adult");
+        r.LetterAdultMale = others.Count(v => v.fstrAgeGroup == "Adult" && v.fstrGender == "Male");
+        r.LetterAdultFemale = others.Count(v => v.fstrAgeGroup == "Adult" && v.fstrGender == "Female");
+        r.LetterChild = others.Count(v => v.fstrAgeGroup == "Child");
+        r.LetterChildMale = others.Count(v => v.fstrAgeGroup == "Child" && v.fstrGender == "Male");
+        r.LetterChildFemale = others.Count(v => v.fstrAgeGroup == "Child" && v.fstrGender == "Female");
 
         r.VisitorsAttended = who.Count;
         r.VisitorsMale = who.Count(v => v.fstrGender == "Male");
@@ -205,6 +213,16 @@ public class ServiceReportBuilder(
         var children = await __childAttendanceRepo.SelectChildAttendance(service.flngKey, true, ct);
         r.MemberChildren = children.Where(c => c.IsMembersChild).Select(c => c.flngChildKey).Distinct().Count();
         r.VisitingChildren = children.Where(c => !c.IsMembersChild).Select(c => c.flngChildKey).Distinct().Count();
+
+        // Boys and girls (the gender is saved on the child record, not on the check-in)
+        var genders = new Dictionary<Guid, string>();
+        foreach (var child in (await __childAttendanceRepo.SelectChild(true, ct)).Concat(await __childAttendanceRepo.SelectChild(false, ct)))
+            genders[child.flngKey] = child.fstrGender;
+        int Kids(bool members, string gender) => children.Where(c => c.IsMembersChild == members && genders.TryGetValue(c.flngChildKey, out var g) && g == gender).Select(c => c.flngChildKey).Distinct().Count();
+        r.MemberChildrenMale = Kids(true, "Male");
+        r.MemberChildrenFemale = Kids(true, "Female");
+        r.VisitingChildrenMale = Kids(false, "Male");
+        r.VisitingChildrenFemale = Kids(false, "Female");
 
         // Not seen for 3+ weeks, counted as at the service date (skipped until check-ins exist)
         var cutoff = date.AddDays(-21);

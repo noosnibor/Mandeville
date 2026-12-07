@@ -39,19 +39,38 @@ public static class ServiceLetter
 
     public static string SuggestedSummary(ServiceReport r)
     {
-        var parts = new List<string>();
-        if (r.RegularVisitors > 0) parts.Add(Count(r.RegularVisitors, "regular visitor"));
-        if (r.IncomingPresent > 0) parts.Add($"{Count(r.IncomingPresent, "incoming member")} ({Gender(r.IncomingPresentMale, r.IncomingPresentFemale)})");
-        if (r.FirstTimeVisitors > 0) parts.Add($"{Count(r.FirstTimeVisitors, "first-time visitor")} ({Gender(r.FirstTimeMale, r.FirstTimeFemale)})");
+        var first = $"The service recorded a total attendance of {Count(r.TotalAttendance, "person")}.";
+        if (r.LetterVisitors == 0) first += " There were no visitors.";
+        else
+        {
+            first += $" There {(r.LetterVisitors == 1 ? "was" : "were")} {Count(r.LetterVisitors, "visitor")}";
+            var detail = new List<string>();
+            if (r.LetterMale + r.LetterFemale > 0) detail.Add(Pair(r.LetterMale, r.LetterFemale, "male", "female"));
+            first += detail.Count > 0 ? $" ({detail[0]})" : "";
+            var groups = new List<string>();
+            if (r.LetterAdult > 0) groups.Add($"{Count(r.LetterAdult, "adult")} ({Pair(r.LetterAdultMale, r.LetterAdultFemale, "male", "female")})");
+            if (r.LetterChild > 0) groups.Add($"{Count(r.LetterChild, "child", "children")} ({Pair(r.LetterChildMale, r.LetterChildFemale, "boy", "girl")})");
+            if (groups.Count > 0) first += ": " + JoinAnd(groups);
+            first += ".";
+            if (r.RegularVisitors > 0 || r.FirstTimeVisitors > 0)
+                first += $" {r.RegularVisitors} {(r.RegularVisitors == 1 ? "was a regular visitor" : "were regular visitors")} and {r.FirstTimeVisitors} {(r.FirstTimeVisitors == 1 ? "was a first-time visitor" : "were first-time visitors")}.";
+        }
+
+        var also = new List<string>();
+        if (r.MembersPresent > 0) also.Add($"{Count(r.MembersPresent, "member")} from {r.GroupName}");
         if (r.VisitingMembers > 0)
         {
             var branches = r.VisitingByBranch.Select(b => $"{b.Value} from {ShortBranch(b.Key)}").ToList();
-            parts.Add($"{Count(r.VisitingMembers, "member")} from other campuses" + (branches.Count > 0 ? $" ({JoinAnd(branches)})" : ""));
+            also.Add($"{Count(r.VisitingMembers, "member")} from other campuses" + (branches.Count > 0 ? $" ({JoinAnd(branches)})" : ""));
         }
-        if (r.MembersPresent > 0) parts.Add($"{Count(r.MembersPresent, "member")} from {r.GroupName}");
-        if (r.ChildrenPresent > 0) parts.Add(Count(r.ChildrenPresent, "child", "children"));
-
-        var first = $"The service recorded a total attendance of {Count(r.TotalAttendance, "person")}." + (parts.Count > 0 ? $" This comprised {JoinAnd(parts)}." : "");
+        if (r.ChildrenPresent > 0)
+        {
+            var boys = r.MemberChildrenMale + r.VisitingChildrenMale;
+            var girls = r.MemberChildrenFemale + r.VisitingChildrenFemale;
+            also.Add($"{Count(r.ChildrenPresent, "child", "children")} of members and visiting campuses" + (boys + girls > 0 ? $" ({Pair(boys, girls, "boy", "girl")})" : ""));
+        }
+        if (also.Count > 0) first += $" Also present {(also.Count == 1 && r.MembersPresent + r.VisitingMembers + r.ChildrenPresent == 1 ? "was" : "were")} {JoinAnd(also)}.";
+        if (r.IncomingPresent > 0) first += $" {Count(r.IncomingPresent, "incoming member")} ({Gender(r.IncomingPresentMale, r.IncomingPresentFemale)}) {(r.IncomingPresent == 1 ? "was" : "were")} also present and {(r.IncomingPresent == 1 ? "is" : "are")} not counted in the total.";
 
         var second = new List<string>();
         if (r.WentToAltar == 0) second.Add("No one went to the altar.");
@@ -80,32 +99,60 @@ public static class ServiceLetter
 
     public static List<LetterSection> Sections(ServiceReport r)
     {
-        var attendance = new List<LetterRow>
-        {
-            new("Regular visitors", r.RegularVisitors.ToString()),
-            new("Incoming members", r.IncomingPresent.ToString()),
-            new("Males", r.IncomingPresentMale.ToString(), 1),
-            new("Females", r.IncomingPresentFemale.ToString(), 1),
-            new("First-time visitors", r.FirstTimeVisitors.ToString()),
-            new("Males", r.FirstTimeMale.ToString(), 1),
-            new("Females", r.FirstTimeFemale.ToString(), 1)
-        };
-        if (r.ChildrenPresent > 0) attendance.Add(new("Children (members' and visiting)", r.ChildrenPresent.ToString()));
-        attendance.Add(new("Members from other campuses", r.VisitingMembers.ToString()));
-        attendance.AddRange(r.VisitingByBranch.Where(b => b.Value > 0).Select(b => new LetterRow(b.Key, b.Value.ToString(), 1)));
-        attendance.Add(new($"{r.GroupName} members", r.MembersPresent.ToString()));
-        attendance.Add(new("Total attendance", $"{r.TotalAttendance} persons", 0, true));
+        static string N(int n) => n.ToString();
 
-        var altar = new List<LetterRow> { new("Total who went to the altar", r.WentToAltar.ToString(), 0, true) };
-        altar.AddRange(r.AltarReasons.Select(a => new LetterRow(a.Reason, a.Count.ToString(), 1)));
+        // 1. Visitors: the total, then gender, adults and children, each split male and female
+        var visitors = new List<LetterRow> { new("Total visitors", N(r.LetterVisitors), 0, true), new("Males", N(r.LetterMale), 1), new("Females", N(r.LetterFemale), 1) };
+        var noGender = r.LetterVisitors - r.LetterMale - r.LetterFemale;
+        if (noGender > 0) visitors.Add(new("Gender not recorded", N(noGender), 1));
+        visitors.Add(new("Adults", N(r.LetterAdult)));
+        visitors.Add(new("Adult males", N(r.LetterAdultMale), 1));
+        visitors.Add(new("Adult females", N(r.LetterAdultFemale), 1));
+        visitors.Add(new("Children", N(r.LetterChild)));
+        visitors.Add(new("Boys", N(r.LetterChildMale), 1));
+        visitors.Add(new("Girls", N(r.LetterChildFemale), 1));
+        var noAge = r.LetterVisitors - r.LetterAdult - r.LetterChild;
+        if (noAge > 0) visitors.Add(new("Age group not recorded", N(noAge)));
+        visitors.Add(new("Regular visitors", N(r.RegularVisitors)));
+        visitors.Add(new("First-time visitors", N(r.FirstTimeVisitors)));
+
+        // 2. Members and other campuses
+        var members = new List<LetterRow>
+        {
+            new("Incoming members", N(r.IncomingPresent)),
+            new("Males", N(r.IncomingPresentMale), 1),
+            new("Females", N(r.IncomingPresentFemale), 1),
+            new($"{r.GroupName} members", N(r.MembersPresent)),
+            new("Members from other campuses", N(r.VisitingMembers))
+        };
+        members.AddRange(r.VisitingByBranch.Where(b => b.Value > 0).Select(b => new LetterRow(b.Key, N(b.Value), 1)));
+        members.Add(new("Members' children", N(r.MemberChildren)));
+        members.Add(new("Boys", N(r.MemberChildrenMale), 1));
+        members.Add(new("Girls", N(r.MemberChildrenFemale), 1));
+        members.Add(new("Visiting children (other campuses)", N(r.VisitingChildren)));
+        members.Add(new("Boys", N(r.VisitingChildrenMale), 1));
+        members.Add(new("Girls", N(r.VisitingChildrenFemale), 1));
+
+        // 3. Total attendance adds the groups together
+        var total = new List<LetterRow>
+        {
+            new("Visitors", N(r.LetterVisitors)),
+            new($"{r.GroupName} members", N(r.MembersPresent)),
+            new("Members from other campuses", N(r.VisitingMembers)),
+            new("Members' and visiting children", N(r.ChildrenPresent)),
+            new("Total attendance", $"{r.TotalAttendance} persons", 0, true)
+        };
+
+        var altar = new List<LetterRow> { new("Total who went to the altar", N(r.WentToAltar), 0, true) };
+        altar.AddRange(r.AltarReasons.Select(a => new LetterRow(a.Reason, N(a.Count), 1)));
 
         var incoming = new List<LetterRow>
         {
-            new("In the process", r.IncomingTotal.ToString()),
-            new("Tier 1 completed", r.Tier1Done.ToString()),
-            new("Tier 2 completed", r.Tier2Done.ToString()),
-            new("Interview completed", r.InterviewDone.ToString()),
-            new("Inauguration completed", r.InauguratedDone.ToString())
+            new("In the process", N(r.IncomingTotal)),
+            new("Tier 1 completed", N(r.Tier1Done)),
+            new("Tier 2 completed", N(r.Tier2Done)),
+            new("Interview completed", N(r.InterviewDone)),
+            new("Inauguration completed", N(r.InauguratedDone))
         };
 
         var finance = new List<LetterRow>
@@ -118,18 +165,20 @@ public static class ServiceLetter
 
         var list = new List<LetterSection>
         {
-            new("1. Attendance", attendance),
-            new("2. Went to the altar", altar),
-            new("3. Incoming members", incoming),
-            new("4. Finance", finance, "Collections are recorded by month, so they show the month so far.")
+            new("1. Visitors", visitors),
+            new("2. Members and other campuses", members),
+            new("3. Total attendance", total),
+            new("4. Went to the altar", altar),
+            new("5. Incoming members", incoming),
+            new("6. Finance", finance, "Collections are recorded by month, so they show the month so far.")
         };
 
         // Visitors who came and were removed afterwards (numbers only; they are not in the totals above)
         if (r.RemovedVisitors.Count > 0)
         {
-            var removed = new List<LetterRow> { new("Removed visitors (not counted above)", r.RemovedVisitors.Count.ToString(), 0, true) };
-            removed.AddRange(r.RemovedByReason.Select(x => new LetterRow(x.Reason, x.Count.ToString(), 1)));
-            list.Add(new("5. Removed visitors", removed));
+            var removed = new List<LetterRow> { new("Removed visitors (not counted above)", N(r.RemovedVisitors.Count), 0, true) };
+            removed.AddRange(r.RemovedByReason.Select(x => new LetterRow(x.Reason, N(x.Count), 1)));
+            list.Add(new("7. Removed visitors", removed));
         }
         return list;
     }
@@ -151,6 +200,17 @@ public static class ServiceLetter
         if (female == 0) return "all male";
         return $"{male} {(male == 1 ? "male" : "males")} and {female} {(female == 1 ? "female" : "females")}";
     }
+
+    /// <summary>"11 males and 28 females" (or boys and girls). A side with none is left out.</summary>
+    public static string Pair(int a, int b, string singularA, string singularB)
+    {
+        var parts = new List<string>();
+        if (a > 0) parts.Add($"{a} {(a == 1 ? singularA : PluralOf(singularA))}");
+        if (b > 0) parts.Add($"{b} {(b == 1 ? singularB : PluralOf(singularB))}");
+        return JoinAnd(parts);
+    }
+
+    private static string PluralOf(string word) => word + "s";
 
     /// <summary>"A, B and C".</summary>
     public static string JoinAnd(IReadOnlyList<string> items) => items.Count switch

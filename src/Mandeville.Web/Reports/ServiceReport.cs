@@ -50,6 +50,23 @@ public class ServiceReport
     public int FirstTimeMale { get; set; }
     public int FirstTimeFemale { get; set; }
 
+    /// <summary>All visitors in the letter (regular plus first-time, not incoming members).</summary>
+    public int LetterVisitors => RegularVisitors + FirstTimeVisitors;
+    public int LetterMale { get; set; }
+    public int LetterFemale { get; set; }
+    public int LetterAdult { get; set; }
+    public int LetterAdultMale { get; set; }
+    public int LetterAdultFemale { get; set; }
+    public int LetterChild { get; set; }
+    public int LetterChildMale { get; set; }
+    public int LetterChildFemale { get; set; }
+
+    /// <summary>Members' children and visiting children at this service, split by gender.</summary>
+    public int MemberChildrenMale { get; set; }
+    public int MemberChildrenFemale { get; set; }
+    public int VisitingChildrenMale { get; set; }
+    public int VisitingChildrenFemale { get; set; }
+
     /// <summary>Incoming members who were at this service.</summary>
     public int IncomingPresent { get; set; }
     public int IncomingPresentMale { get; set; }
@@ -58,8 +75,8 @@ public class ServiceReport
     /// <summary>Members' children and visiting children at this service.</summary>
     public int ChildrenPresent => MemberChildren + VisitingChildren;
 
-    /// <summary>Everyone at the service: visitors, incoming members, members from other campuses, this campus's members and children.</summary>
-    public int TotalAttendance => RegularVisitors + FirstTimeVisitors + IncomingPresent + VisitingMembers + MembersPresent + ChildrenPresent;
+    /// <summary>Everyone at the service except incoming members (they are shown on their own line): visitors, members from other campuses, this campus's members and children.</summary>
+    public int TotalAttendance => LetterVisitors + VisitingMembers + MembersPresent + ChildrenPresent;
 
     /// <summary>Who the letter is addressed to, for example "Campus Pastors Jane and John Brown".</summary>
     public string AddressedTo { get; set; } = string.Empty;
