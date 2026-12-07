@@ -57,7 +57,7 @@ public static class ServiceLetter
         }
 
         var also = new List<string>();
-        if (r.IncomingPresent > 0) also.Add($"{Count(r.IncomingPresent, "incoming member")} ({Gender(r.IncomingPresentMale, r.IncomingPresentFemale)})");
+        if (r.IncomingPresent > 0) also.Add($"{Count(r.IncomingPresent, "incoming member")} ({Gender(r.IncomingPresentMale, r.IncomingPresentFemale)}) out of {r.IncomingTotal} in the process");
         if (r.MembersPresent > 0) also.Add($"{Count(r.MembersPresent, "member")} from {r.GroupName}");
         if (r.VisitingMembers > 0)
         {
@@ -119,9 +119,10 @@ public static class ServiceLetter
         // 2. Members and other campuses
         var members = new List<LetterRow>
         {
-            new("Incoming members", N(r.IncomingPresent)),
-            new("Males", N(r.IncomingPresentMale), 1),
-            new("Females", N(r.IncomingPresentFemale), 1),
+            new("Incoming members (all in the process)", N(r.IncomingTotal), 0, true),
+            new("Present at this service", N(r.IncomingPresent), 1),
+            new("Males present", N(r.IncomingPresentMale), 1),
+            new("Females present", N(r.IncomingPresentFemale), 1),
             new($"{r.GroupName} members", N(r.MembersPresent)),
             new("Members from other campuses", N(r.VisitingMembers))
         };
@@ -137,7 +138,7 @@ public static class ServiceLetter
         var total = new List<LetterRow>
         {
             new("Visitors", N(r.LetterVisitors)),
-            new("Incoming members", N(r.IncomingPresent)),
+            new("Incoming members present", N(r.IncomingPresent)),
             new($"{r.GroupName} members", N(r.MembersPresent)),
             new("Members from other campuses", N(r.VisitingMembers)),
             new("Members' and visiting children", N(r.ChildrenPresent)),
