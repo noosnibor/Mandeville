@@ -57,6 +57,7 @@ public static class ServiceLetter
         }
 
         var also = new List<string>();
+        if (r.IncomingPresent > 0) also.Add($"{Count(r.IncomingPresent, "incoming member")} ({Gender(r.IncomingPresentMale, r.IncomingPresentFemale)})");
         if (r.MembersPresent > 0) also.Add($"{Count(r.MembersPresent, "member")} from {r.GroupName}");
         if (r.VisitingMembers > 0)
         {
@@ -69,8 +70,7 @@ public static class ServiceLetter
             var girls = r.MemberChildrenFemale + r.VisitingChildrenFemale;
             also.Add($"{Count(r.ChildrenPresent, "child", "children")} of members and visiting campuses" + (boys + girls > 0 ? $" ({Pair(boys, girls, "boy", "girl")})" : ""));
         }
-        if (also.Count > 0) first += $" Also present {(also.Count == 1 && r.MembersPresent + r.VisitingMembers + r.ChildrenPresent == 1 ? "was" : "were")} {JoinAnd(also)}.";
-        if (r.IncomingPresent > 0) first += $" {Count(r.IncomingPresent, "incoming member")} ({Gender(r.IncomingPresentMale, r.IncomingPresentFemale)}) {(r.IncomingPresent == 1 ? "was" : "were")} also present and {(r.IncomingPresent == 1 ? "is" : "are")} not counted in the total.";
+        if (also.Count > 0) first += $" Also present {(also.Count == 1 && r.IncomingPresent + r.MembersPresent + r.VisitingMembers + r.ChildrenPresent == 1 ? "was" : "were")} {JoinAnd(also)}.";
 
         var second = new List<string>();
         if (r.WentToAltar == 0) second.Add("No one went to the altar.");
@@ -137,6 +137,7 @@ public static class ServiceLetter
         var total = new List<LetterRow>
         {
             new("Visitors", N(r.LetterVisitors)),
+            new("Incoming members", N(r.IncomingPresent)),
             new($"{r.GroupName} members", N(r.MembersPresent)),
             new("Members from other campuses", N(r.VisitingMembers)),
             new("Members' and visiting children", N(r.ChildrenPresent)),

@@ -75,8 +75,8 @@ public class ServiceReport
     /// <summary>Members' children and visiting children at this service.</summary>
     public int ChildrenPresent => MemberChildren + VisitingChildren;
 
-    /// <summary>Everyone at the service except incoming members (they are shown on their own line): visitors, members from other campuses, this campus's members and children.</summary>
-    public int TotalAttendance => LetterVisitors + VisitingMembers + MembersPresent + ChildrenPresent;
+    /// <summary>Everyone at the service including incoming members: visitors, incoming members, members from other campuses, this campus's members and children.</summary>
+    public int TotalAttendance => LetterVisitors + IncomingPresent + VisitingMembers + MembersPresent + ChildrenPresent;
 
     /// <summary>Who the letter is addressed to, for example "Campus Pastors Jane and John Brown".</summary>
     public string AddressedTo { get; set; } = string.Empty;
