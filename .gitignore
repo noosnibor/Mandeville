@@ -1,0 +1,18 @@
+# Visual Studio working files
+.vs/
+*.user
+*.suo
+
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+TestResults/
+publish/
+*.pubxml
+
+# Local secrets
+appsettings.Development.json
+secrets.json
+.env

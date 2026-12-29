@@ -97,10 +97,10 @@ else
                         @foreach (var r in __roles) { <option value="@r.fstrName">@r.fstrLabel</option> }
                     </select>
                 </div>
-                @if (NeedsMember(__edit))
+                @if (NeedsMember(__edit) || __edit.fstrRole == AppRoles.Administrator)
                 {
                     <div class="field">
-                        <label>@(NeedsCoreMember(__edit) ? "Core member" : "Member")</label>
+                        <label>@(NeedsCoreMember(__edit) ? "Core member" : NeedsMember(__edit) ? "Member" : "Member (optional, needed to be assigned visitors)")</label>
                         <select @bind="__edit.flngMemberKey">
                             <option value="">-- choose --</option>
                             @foreach (var m in (NeedsCoreMember(__edit) ? __core : __active)) { <option value="@m.flngKey">@m.FullName</option> }
@@ -380,7 +380,8 @@ else
             return;
         }
 
-        if (!NeedsMember(__edit)) __edit.flngMemberKey = null;
+        // An Administrator may be linked to a member so visitors can be assigned to them
+        if (!NeedsMember(__edit) && __edit.fstrRole != AppRoles.Administrator) __edit.flngMemberKey = null;
 
         // The Administrator already opens everything, so it carries no extra roles; and a role is never listed twice
         __edit.fstrExtraRoles = __edit.fstrRole == AppRoles.Administrator ? null : (__edit.GetAllRoles().Count > 1 ? string.Join(',', __edit.GetAllRoles().Skip(1)) : null);

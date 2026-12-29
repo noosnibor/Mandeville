@@ -202,9 +202,10 @@ else
         var visitors = (await VisitorRepo.SelectVisitor(cancellationToken: __cts.Token)).Where(v => v.fstrStatus is "Visitor" or "Regular Visitor" && !string.Equals(v.fstrAgeGroup, "Child", StringComparison.OrdinalIgnoreCase)).ToList();
         var attendance = (await AttendanceRepo.SelectVisitorAttendance(cancellationToken: __cts.Token)).ToLookup(a => a.flngVisitorKey);
 
-        // The team is the members whose sign-in has a Connection role (Connection team lead, Connection team member, or any role with "connect" in its name)
+        // The team is the members whose sign-in has a Connection role (Connection team lead, Connection team member, or any role with "connect" in its name),
+        // plus any Administrator whose sign-in is linked to a member
         var users = await UserRepo.SelectAppUser(active: true, cancellationToken: __cts.Token);
-        var teamKeys = users.Where(u => u.flngMemberKey is not null && u.GetAllRoles().Any(r => r.Contains("connect", StringComparison.OrdinalIgnoreCase)))
+        var teamKeys = users.Where(u => u.flngMemberKey is not null && u.GetAllRoles().Any(r => r == AppRoles.Administrator || r.Contains("connect", StringComparison.OrdinalIgnoreCase)))
                             .Select(u => u.flngMemberKey!.Value).ToHashSet();
         var members = (await MemberRepo.SelectMember(membershipStatus: "Active", cancellationToken: __cts.Token)).Where(m => teamKeys.Contains(m.flngKey)).ToList();
 
