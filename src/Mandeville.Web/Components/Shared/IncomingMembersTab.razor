@@ -141,6 +141,9 @@
                     <button class="p" @onclick="ConvertAsync">Add to members</button>
                 </div>
             }
+            <div class="drawer-foot" style="padding-top:0">
+                <button class="btn btn-sm" @onclick="RemoveFromIncomingAsync">Remove from incoming (keeps visits)</button>
+            </div>
             <div class="drawer-foot solo" style="padding-top:0">
                 <button class="d" @onclick="() => __confirmDelete = true"><Icon Name="trash" Size="16" Stroke="1.6" /> Delete</button>
             </div>
@@ -353,6 +356,26 @@
             ? new() { ToastType = ToastTypeModel.Success, Message = $"{__edit.FullName} is now a member. Their join date is {member.fdtmJoinDate:d MMM yyyy}. Add their service on the Members page" }
             : linked;
 
+        __edit = null;
+        await LoadAsync();
+    }
+
+    #endregion
+
+    #region Remove from incoming
+
+    /// <summary>Puts the person back as a visitor. Their record, visits, connector and dates are all kept.</summary>
+    private async Task RemoveFromIncomingAsync()
+    {
+        if (__edit is null) return;
+        var person = __edit;
+        person.fstrStatus = "Visitor";
+        person.fstrWho = AppConstants.Who;
+
+        __toast = await VisitorRepo.AddOrUpdateVisitor(person, false, __cts.Token);
+        if (!__toast.IsSuccess) return;
+
+        __toast = new() { ToastType = ToastTypeModel.Success, Message = $"{person.FullName} is back on the Visitors list. Their visits were kept" };
         __edit = null;
         await LoadAsync();
     }
